@@ -188,14 +188,22 @@ input[type=date]{width:100%;min-height:50px;border-radius:16px;border:2px solid 
 #hola{margin:auto;border-radius:26px;max-width:min(92vw,440px)}
 
 /* Medallas */
-.medallas{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px 14px 28px}
-.medalla{background:var(--cream);border-radius:20px;padding:14px 12px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px}
-.medalla .e{font-size:40px;line-height:1.1}
+.medallas{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:8px 14px 28px}
+.podio{display:flex;justify-content:center;gap:10px;padding:4px 14px 6px}
+.podio span{background:var(--cream);border-radius:16px;padding:8px 16px;font-size:20px}.podio b{font:900 20px/1 Archivo,system-ui,sans-serif;margin-left:4px}
+.medalla{background:var(--cream);border-radius:20px;padding:14px 10px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px}
+.disco{position:relative;width:72px;height:72px;border-radius:50%;display:grid;place-items:center;background:#E7CFAE55;border:4px solid #E7CFAE}
+.medalla:not(.t0) .disco{border-color:var(--c);background:radial-gradient(circle at 35% 30%,#fff8,transparent 60%),var(--c);box-shadow:0 3px 0 #0002}
+.disco .e{font-size:36px;line-height:1}
+.disco i{position:absolute;right:-8px;bottom:-6px;font-style:normal;font-size:24px;line-height:1}
 .medalla b{font:800 15px/1.15 Archivo,system-ui,sans-serif;font-stretch:110%}
 .medalla span{font-size:12.5px;color:var(--soft);font-weight:600;line-height:1.25}
-.medalla.no .e{filter:grayscale(1);opacity:.3}
-.medalla.no b{color:var(--soft)}
-.medalla.si{background:var(--choc);color:var(--cream)}.medalla.si span{color:#FFF1DCbb}
+.medalla .cifra{font-size:11.5px}
+.medalla.t0 .e{filter:grayscale(1);opacity:.35}
+.medalla.t0 b{color:var(--soft)}
+.medalla.t3{background:var(--choc);color:var(--cream)}.medalla.t3 span{color:#FFC53D}
+.pasos{display:flex;gap:5px}.pasos i{width:10px;height:10px;border-radius:50%;background:#E7CFAE}
+.pasos i.n1{background:#CD7F32}.pasos i.n2{background:#B9C2CC}.pasos i.n3{background:#FFC53D}
 .prog{width:80%;height:6px;border-radius:3px;background:#E7CFAE;overflow:hidden}.prog i{display:block;height:100%;background:var(--orange)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -486,10 +494,12 @@ function guardar(){
     return;
   }
   const id=String(siguienteId(filas)).padStart(3,'0');fila[0]=id;
+  const antes=nivelesHoy();
   filas.push(fila);
   salvar();
   $('#ficha').close();ir('trono');celebrar();
-  avisar(azar(GRACIAS),()=>borrar(id,true));
+  const L=medallas(), k=L.findIndex((m,i)=>m.nv>antes[i]);
+  avisar(k>=0?`${NIVELES[L[k].nv].e} Medalla de ${NIVELES[L[k].nv].n.toLowerCase()}: ${L[k].n}`:azar(GRACIAS),()=>borrar(id,true));
 }
 function borrar(id,deshecho){
   const i=filas.findIndex(f=>String(f[0])===String(id));if(i<0)return;
@@ -658,29 +668,61 @@ function bienvenida(){
 $('#hola').addEventListener('click',e=>{if(e.target.closest('[data-empezar]')||e.target===$('#hola'))$('#hola').close()});
 $('#hola').addEventListener('close',()=>escribir('trono-hola',true));
 
-/* ---------- Medallas ---------- */
+/* ---------- Medallas: cada una en bronce, plata y oro ---------- */
+const NIVELES=[null,{n:'Bronce',e:'🥉',c:'#CD7F32'},{n:'Plata',e:'🥈',c:'#B9C2CC'},{n:'Oro',e:'🥇',c:'#FFC53D'}];
+function km(a,b){const r=Math.PI/180,d=Math.sin((b[0]-a[0])*r/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin((b[1]-a[1])*r/2)**2;return 12742*Math.asin(Math.sqrt(d))}
 function medallas(){
   const R=registros(), a=new Date().getFullYear(), S=calcular(R,a), T=S.T;
-  const fuera=T.some(r=>{const c=parseCoord(r.coord);return c&&(c[0]<35.9||c[0]>43.9||c[1]<-9.4||c[1]>4.4)});
-  const m=(e,n,d,x,meta)=>({e,n,d,ok:x>=meta,x:Math.min(x,meta),meta});
+  const h=r=>r.date.getHours()+r.date.getMinutes()/60;
+  const dias=[...S.by.values()];
+  const fueraEsp=new Set(T.filter(r=>{const c=parseCoord(r.coord);return c&&(c[0]<35.9||c[0]>43.9||c[1]<-9.4||c[1]>4.4)}).map(r=>r.place.trim())).size;
+  const casa=S.top[0], pc=casa&&parseCoord(casa.coord);
+  let lejos=0;if(pc)for(const r of T){const c=parseCoord(r.coord);if(c)lejos=Math.max(lejos,km(pc,c))}
+  let rapidas=0;for(let i=1;i<T.length;i++)if(T[i].conHora&&T[i-1].conHora&&T[i].date-T[i-1].date<30*6e4)rapidas++;
+  let rp=0,mp=0;for(const r of T){if(r.perf==='YES'){rp++;mp=Math.max(mp,rp)}else if(r.perf==='NO')rp=0}
+  let rpis=0,mpis=0;for(const r of T){if(r.piss==='YES'){rpis++;mpis=Math.max(mpis,rpis)}else if(r.piss==='NO')rpis=0}
+  const conUb=new Set(T.filter(r=>parseCoord(r.coord)).map(r=>r.place.trim())).size;
+  const cuenta=f=>T.filter(f).length;
+  const M=(e,n,u,t,x)=>{const nv=t.filter(v=>x>=v).length;return{e,n,u,t,x,nv}};
   return [
-    m('🧻','El primero','Apunta tu primera visita.',S.n,1),
-    m('💯','Centenario','100 en el año.',S.n,100),
-    m('🗓️','Una al día','365 en el año.',S.n,365),
-    m('🔥','Semana perfecta','7 días seguidos.',S.mejor,7),
-    m('🏃','Imparable','14 días seguidos.',S.mejor,14),
-    m('🎯','Doblete','2 en un mismo día.',S.rn,2),
-    m('🌪️','Día de furia','5 en un mismo día.',S.rn,5),
-    m('✨','Perfeccionista','10 perfect en el año.',S.nperf,10),
-    m('🧭','Trotamundos','10 váteres distintos.',S.top.length,10),
-    m('✈️','Internacional','Una fuera de España.',fuera?1:0,1),
-    m('🌅','Madrugador','Una antes de las 7.',T.some(r=>r.conHora&&r.date.getHours()<7)?1:0,1),
-    m('🦉','Noctámbulo','Una después de las 23.',T.some(r=>r.conHora&&r.date.getHours()>=23)?1:0,1),
+    M('🧻','Constancia','en el año',[50,150,365],S.n),
+    M('🗓️','Día sí, día también','días con al menos una',[100,200,300],S.con),
+    M('🔥','Racha','días seguidos',[7,14,30],S.mejor),
+    M('🌪️','Día de furia','en un mismo día',[3,5,8],S.rn),
+    M('🔁','Doblete','días con dos o más',[10,30,60],dias.filter(n=>n>=2).length),
+    M('⚡','Bis','vueltas en menos de 30 min',[1,5,13],rapidas),
+    M('✨','Perfeccionista','perfect',[5,15,30],S.nperf),
+    M('💎','Perfección en serie','perfect seguidos',[2,3,5],mp),
+    M('💧','Multitarea','con pis',[25,100,200],cuenta(r=>r.piss==='YES')),
+    M('🌊','Grifo abierto','seguidas con pis',[5,8,11],mpis),
+    M('🎯','Combo','con pis y perfect',[3,10,20],cuenta(r=>r.piss==='YES'&&r.perf==='YES')),
+    M('👑','Fiel a tu trono','en tu váter favorito',[50,150,250],casa?casa.n:0),
+    M('🧭','Trotamundos','váteres distintos',[5,15,30],S.top.length),
+    M('🚪','Fuera de casa','fuera de tu váter favorito',[10,30,60],S.n-(casa?casa.n:0)),
+    M('📍','Cartógrafo','váteres en el mapa',[3,10,20],conUb),
+    M('🗺️','Lejos de casa','km del váter más lejano',[50,500,2000],Math.round(lejos)),
+    M('✈️','Internacional','váteres fuera de España',[1,3,5],fueraEsp),
+    M('🌅','Madrugador','antes de las 7',[1,5,15],cuenta(r=>r.conHora&&h(r)<7)),
+    M('🦉','Noctámbulo','entre las 23 y las 5',[1,5,15],cuenta(r=>r.conHora&&(h(r)>=23||h(r)<5))),
+    M('☕','Con el café','entre las 8 y las 10',[20,60,120],cuenta(r=>r.conHora&&h(r)>=8&&h(r)<10)),
+    M('🍽️','Sobremesa','entre las 14 y las 16',[10,30,60],cuenta(r=>r.conHora&&h(r)>=14&&h(r)<16)),
+    M('🎉','Finde','en sábado o domingo',[20,50,100],cuenta(r=>r.date.getDay()%6===0)),
+    M('😩','Odio los lunes','en lunes',[10,30,50],cuenta(r=>r.date.getDay()===1)),
+    M('📆','Todo el año','meses con alguna',[4,8,12],S.meses.filter(n=>n).length),
+    M('🐫','Camello','días seguidos sin',[2,3,5],S.seca),
   ];
 }
+function nivelesHoy(){return medallas().map(m=>m.nv)}
 function pintarMedallas(){
-  const L=medallas(), n=L.filter(x=>x.ok).length;
-  $('#medallas').innerHTML=`<div class="cab"><h2>Medallas</h2><p>${n} de ${L.length}</p></div><div class="medallas">${L.map(x=>`<div class="medalla ${x.ok?'si':'no'}"><span class="e">${x.e}</span><b>${x.n}</b><span>${x.d}</span>${!x.ok&&x.meta>1?`<div class="prog"><i style="width:${100*x.x/x.meta}%"></i></div><span>${num(x.x)} de ${num(x.meta)}</span>`:''}</div>`).join('')}</div>`;
+  const L=medallas(), c=[0,0,0,0];L.forEach(m=>{for(let k=1;k<=m.nv;k++)c[k]++});
+  const total=L.length*3, hechas=c[1]+c[2]+c[3];
+  $('#medallas').innerHTML=`<div class="cab"><h2>Medallas</h2><p>${hechas} de ${total}</p></div>
+  <div class="podio"><span>🥇 <b>${c[3]}</b></span><span>🥈 <b>${c[2]}</b></span><span>🥉 <b>${c[1]}</b></span></div>
+  <div class="medallas">${L.map(m=>{
+    const sig=m.t[m.nv], prev=m.nv?m.t[m.nv-1]:0, nv=NIVELES[m.nv];
+    const pie=m.nv===3?`<span>¡Oro! ${num(m.x)} ${esc(m.u)}</span>`
+      :`<span>${NIVELES[m.nv+1].e} ${NIVELES[m.nv+1].n}: ${num(sig)} ${esc(m.u)}</span><div class="prog"><i style="width:${Math.max(0,Math.min(100,100*(m.x-prev)/(sig-prev)))}%"></i></div><span class="cifra">${num(m.x)} de ${num(sig)}</span>`;
+    return `<div class="medalla t${m.nv}"><div class="disco" style="${nv?`--c:${nv.c}`:''}"><span class="e">${m.e}</span>${nv?`<i>${nv.e}</i>`:''}</div><b>${esc(m.n)}</b><div class="pasos">${[1,2,3].map(k=>`<i class="${m.nv>=k?'on n'+k:''}" title="${NIVELES[k].n}: ${num(m.t[k-1])}"></i>`).join('')}</div>${pie}</div>`}).join('')}</div>`;
 }
 
 /* ---------- Navegación ---------- */
