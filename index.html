@@ -162,6 +162,17 @@ nav button[aria-current] b{filter:none;opacity:1}
 .pend{display:inline-block;font-size:11px;font-weight:800;color:var(--choc);background:var(--gold);border-radius:8px;padding:1px 7px;margin-left:6px;vertical-align:1px}
 .mas{display:block;margin:14px auto 30px}
 
+/* Hora */
+.reloj{display:grid;grid-template-columns:48px 48px 1fr 48px 48px;gap:6px;align-items:center;margin-top:10px}
+.reloj button{height:56px;border-radius:16px;background:var(--cream);font-weight:800;font-size:15px}
+.reloj input[type=time]{margin:0;height:56px;text-align:center;font:900 24px/1 Archivo,system-ui,sans-serif;font-variant-numeric:tabular-nums;padding:0 6px;-webkit-appearance:none;appearance:none;display:flex;align-items:center;justify-content:center}
+.reloj input[type=time]::-webkit-calendar-picker-indicator{display:none}
+.reloj input[type=time]::-webkit-date-and-time-value{text-align:center}
+.reloj-ayuda{padding:8px 2px 0;min-height:30px}.reloj-ayuda .enlace{min-height:30px;padding:0;font-size:13px}
+input[type=date]{width:100%;min-height:50px;border-radius:16px;border:2px solid var(--line);background:#fff;padding:0 14px;font-size:17px;margin-top:10px;-webkit-appearance:none;appearance:none}
+.sino .op.nopis[aria-pressed=true]{background:#FFD4D4;color:var(--choc)}
+.dos .boton{font-size:16px}
+
 /* El mapa */
 #mapa{display:flex;flex-direction:column}
 #lienzo{flex:1 0 auto;min-height:56dvh;isolation:isolate;margin:0 14px;border-radius:20px;overflow:hidden;border:2px solid var(--line)}
@@ -218,6 +229,7 @@ nav button[aria-current] b{filter:none;opacity:1}
 <dialog id="ficha" aria-label="Apuntar"></dialog>
 <dialog id="ajustes" aria-label="Ajustes"></dialog>
 <dialog id="hola" aria-label="Bienvenida"></dialog>
+<input id="archivo" type="file" accept=".csv,text/csv,text/comma-separated-values,text/plain" hidden>
 <script src="leaflet/leaflet.js"></script>
 
 <script>
@@ -247,7 +259,15 @@ if(!Array.isArray(filas)){ // trae lo que hubiera de la versión conectada a Goo
   if(Array.isArray(pv))for(const q of pv)filas.push([String(siguienteId(filas)).padStart(3,'0'),q.d,q.t,q.place,q.coord,q.piss,q.perf]);
   escribir(K_DATOS,filas);
 }
-function salvar(){if(!escribir(K_DATOS,filas))avisar('No he podido guardar. Haz una copia desde ⚙️.')}
+// Se guarda dos veces (localStorage e IndexedDB): si el navegador vacía uno, se recupera del otro
+const idbP=new Promise(ok=>{try{const q=indexedDB.open('el-trono',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(null)}catch(e){ok(null)}});
+async function idb(modo,v){const db=await idbP;if(!db)return null;return new Promise(ok=>{try{const t=db.transaction('kv',modo),st=t.objectStore('kv'),q=modo==='readonly'?st.get('filas'):st.put(v,'filas');q.onsuccess=()=>ok(modo==='readonly'?q.result:true);q.onerror=()=>ok(null)}catch(e){ok(null)}})}
+function salvar(){const a=escribir(K_DATOS,filas);idb('readwrite',JSON.parse(JSON.stringify(filas))).then(b=>{if(!a&&!b)avisar('No he podido guardar. Haz una copia desde ⚙️.')})}
+(async()=>{ // al abrir: si falta algo en un sitio, se rellena desde el otro
+  const otra=await idb('readonly');
+  if(Array.isArray(otra)&&otra.length>filas.length){filas=otra;escribir(K_DATOS,filas);pintar();avisar(`Recuperados ${num(filas.length)} apuntes guardados.`)}
+  else if(filas.length&&(!Array.isArray(otra)||otra.length<filas.length))idb('readwrite',JSON.parse(JSON.stringify(filas)));
+})();
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 let vista='trono', verTodo=false;
 
@@ -349,7 +369,9 @@ function pintarEstado(){
   const e=$('#estado'), t=e.querySelector('span');
   e.className='pill';
   if(IOS&&!APP){e.classList.add('mal');t.innerHTML='<button data-instalar>Ponla en tu pantalla de inicio</button>';return}
-  const n=filas.length;e.classList.add('ok');
+  const n=filas.length, copia=leer('trono-copia',0);
+  if(n>=10&&Date.now()-copia>14*864e5){e.classList.add('mal');t.innerHTML=`<button data-instalar>${copia?'Hace tiempo sin copia':'Aún no tienes copia'} · Guardar .csv</button>`;return}
+  e.classList.add('ok');
   t.textContent=n?`${num(n)} apunte${n===1?'':'s'} en este móvil`:'Apunta la primera y empieza la cuenta';
 }
 const horaDe=t=>{const d=new Date(t||Date.now());return d.getHours()+':'+pad(d.getMinutes())};
@@ -359,23 +381,47 @@ let F=null;
 const EMOJIS=['🚽','🏠','🏢','🏦','🏖️','🏨','✈️','🍽️','⛽','🌲','🏟️','🎉'];
 const SUGERIDOS=['🏠 Casa','🏢 Trabajo','🎓 Clase','🍻 Bar','🍽️ Restaurante','🏋️ Gimnasio'].map(place=>({place,n:0,coord:''}));
 const misSitios=()=>{const s=sitios(registros());return s.length?s:SUGERIDOS};
-function abrirFicha(lugar){
-  const s=sitios(registros()), ult=registros().at(-1);
-  F={cuando:'ahora',t:'',sitio:lugar??(ult?ult.place.trim():(s[0]?.place||'')),nuevo:false,nombre:'',emoji:'🚽',coord:'',piss:null,perf:null,todos:false,gps:''};
-  if(!s.length)F.sitio='';
+function abrirFicha(lugar,editar){
+  const s=sitios(registros()), ult=registros().at(-1), ahora=new Date();
+  F={edit:null,dia:'hoy',fecha:ymd(ahora),hora:hhmm(ahora),tocada:false,sitio:lugar??(ult?ult.place.trim():(s[0]?.place||'')),nuevo:false,nombre:'',emoji:'🚽',coord:'',piss:null,perf:null,todos:false,gps:''};
+  if(!s.length&&lugar==null)F.sitio='';
+  if(editar){const r=registros().find(x=>x.id===editar);if(r){
+    const hoy=dia0(ahora), n=difDias(r.date,hoy);
+    Object.assign(F,{edit:r.id,dia:n===0?'hoy':n===1?'ayer':'otro',fecha:ymd(r.date),hora:hhmm(r.date),tocada:true,sitio:r.place.trim(),piss:r.piss||null,perf:r.perf||null});
+  }}
   pintarFicha();$('#ficha').showModal();$('#ficha').scrollTop=0;
+}
+const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const hhmm=d=>`${pad(d.getHours())}:${pad(d.getMinutes())}`;
+function cuandoF(){ // fecha y hora elegidas en la ficha
+  const ahora=new Date();
+  if(F.dia==='hoy'&&!F.tocada)return ahora;
+  const base=F.dia==='hoy'?ahora:F.dia==='ayer'?masDias(ahora,-1):(()=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(F.fecha);return m?new Date(+m[1],+m[2]-1,+m[3]):ahora})();
+  const [h,mi]=(F.hora||hhmm(ahora)).split(':').map(Number);
+  const d=new Date(base.getFullYear(),base.getMonth(),base.getDate(),h||0,mi||0);
+  return d;
+}
+function moverHora(min){
+  const d=new Date(cuandoF().getTime()+min*6e4), hoy=dia0(new Date()), n=difDias(d,hoy);
+  F.hora=hhmm(d);F.tocada=true;F.fecha=ymd(d);F.dia=n===0?'hoy':n===1?'ayer':'otro';
 }
 function pintarFicha(){
   const s=misSitios(), vis=F.todos?s:s.slice(0,8);
   if(F.sitio&&!vis.some(x=>x.place===F.sitio)){const x=s.find(x=>x.place===F.sitio);if(x)vis.push(x)}
   const op=(at,v,on,tx,cl='')=>`<button class="op ${cl}" data-${at}="${esc(v)}" aria-pressed="${on}">${tx}</button>`;
-  const ahora=new Date();
-  $('#ficha').innerHTML=`<div class="asa"><h2>Nueva visita</h2><button class="cerrar" data-cerrar aria-label="Cerrar">✕</button></div>
+  const ahora=new Date(), cu=cuandoF(), fut=cu>ahora;
+  $('#ficha').innerHTML=`<div class="asa"><h2>${F.edit?'Editar visita':'Nueva visita'}</h2><button class="cerrar" data-cerrar aria-label="Cerrar">✕</button></div>
   <div class="cuerpo">
    <p class="campo">¿Cuándo?</p>
-   <div class="fila">${op('cuando','ahora',F.cuando==='ahora',`Ahora <small>${ahora.getHours()}:${pad(ahora.getMinutes())}</small>`)}${op('cuando','hoy',F.cuando==='hoy','Antes, hoy')}${op('cuando','otro',F.cuando==='otro','Otro día')}</div>
-   ${F.cuando==='hoy'?`<input id="hora" type="time" value="${esc(F.t||`${pad(ahora.getHours())}:${pad(ahora.getMinutes())}`)}" aria-label="Hora">`:''}
-   ${F.cuando==='otro'?`<input id="fecha" type="datetime-local" value="${esc(F.t||local(ahora))}" max="${local(ahora)}" aria-label="Fecha y hora">`:''}
+   <div class="fila">${op('dia','hoy',F.dia==='hoy','Hoy')}${op('dia','ayer',F.dia==='ayer','Ayer')}${op('dia','otro',F.dia==='otro',F.dia==='otro'?`${cu.getDate()} ${MESES[cu.getMonth()].slice(0,3)}`:'Otro día')}</div>
+   ${F.dia==='otro'?`<input id="fecha" type="date" value="${esc(F.fecha)}" max="${ymd(ahora)}" aria-label="Fecha">`:''}
+   <div class="reloj">
+     <button data-mover="-30">−30</button><button data-mover="-5">−5</button>
+     <input id="hora" type="time" value="${esc(F.dia==='hoy'&&!F.tocada?hhmm(ahora):F.hora)}" aria-label="Hora">
+     <button data-mover="5">+5</button><button data-mover="30">+30</button>
+   </div>
+   <p class="ayuda reloj-ayuda">${fut?'⚠️ Esa hora aún no ha llegado: se guardará como ahora.':F.dia==='hoy'&&!F.tocada?'Ahora mismo. Toca la hora o los botones para cambiarla.':`<button class="enlace" data-ahora>Volver a ahora</button>`}</p>
+   <div hidden>   </div>
    <p class="campo">¿Dónde?</p>
    <div class="sitios">${vis.map(x=>`<button class="op" data-sitio="${esc(x.place)}" aria-pressed="${!F.nuevo&&F.sitio===x.place}"><span class="e">${esc(emojiDe(x.place))}</span><span><b>${esc(nombreDe(x.place))}</b><small>${x.n?`${num(x.n)} ${x.n===1?'vez':'veces'}`:'Sugerido'}</small></span></button>`).join('')}
     <button class="op" data-nuevo aria-pressed="${F.nuevo}"><span class="e">＋</span><span><b>Sitio nuevo</b><small>Ponle nombre</small></span></button></div>
@@ -384,22 +430,28 @@ function pintarFicha(){
    <div class="emojis">${EMOJIS.map(e=>`<button data-emoji="${e}" aria-pressed="${F.emoji===e}">${e}</button>`).join('')}</div>
    <div class="gps"><button data-gps>📍 Usar mi ubicación</button><span id="gpstxt">${esc(F.gps||(F.coord?F.coord:'Opcional: sale en el mapa del Wrapped.'))}</span></div>`:''}
    <p class="campo">¿Hubo pis?</p>
-   <div class="sino">${op('piss','YES',F.piss==='YES','<span>💧</span>Sí','si')}${op('piss','NO',F.piss==='NO','<span>🏜️</span>No')}</div>
+   <div class="sino">${op('piss','YES',F.piss==='YES','<span>💧</span>Sí','si')}${op('piss','NO',F.piss==='NO','<span>❌</span>No','nopis')}</div>
    <p class="campo">¿Perfect?</p>
    <div class="sino">${op('perf','YES',F.perf==='YES','<span>✨</span>Perfect','perf')}${op('perf','NO',F.perf==='NO','<span>🧻</span>Papel')}</div>
-   <div class="pie"><button class="boton" data-guardar ${listo()?'':'disabled'}>🚽 Tirar de la cadena</button></div>
+   <div class="pie"><button class="boton" data-guardar ${listo()?'':'disabled'}>${F.edit?'✔️ Guardar cambios':'🚽 Tirar de la cadena'}</button></div>
+   ${F.edit?'<div class="pie" style="margin-top:14px;text-align:center"><button class="enlace" data-quitar style="color:#C8102E">Borrar este apunte</button></div>':''}
   </div>`;
 }
 const local=d=>{const x=new Date(d-d.getTimezoneOffset()*6e4);return x.toISOString().slice(0,16)};
 function listo(){return (F.nuevo?F.nombre.trim().length>0:!!F.sitio)&&F.piss&&F.perf}
 $('#ficha').addEventListener('input',e=>{
   if(e.target.id==='nombre'){F.nombre=e.target.value;const b=$('[data-guardar]');b.disabled=!listo()}
-  if(e.target.id==='hora'||e.target.id==='fecha')F.t=e.target.value;
+  if(e.target.id==='hora'&&e.target.value){F.hora=e.target.value;F.tocada=true;const a=$('.reloj-ayuda');if(a)a.innerHTML=cuandoF()>new Date()?'⚠️ Esa hora aún no ha llegado: se guardará como ahora.':'<button class="enlace" data-ahora>Volver a ahora</button>'}
+  if(e.target.id==='fecha'&&e.target.value){F.fecha=e.target.value;F.tocada=true}
 });
+$('#ficha').addEventListener('change',e=>{if(e.target.id==='fecha'){const y=$('#ficha').scrollTop;pintarFicha();$('#ficha').scrollTop=y}});
 $('#ficha').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const x=b.dataset;
   if('cerrar' in x){$('#ficha').close();return}
-  if(x.cuando){F.cuando=x.cuando;F.t=''}
+  if(x.dia){if(F.dia==='hoy'&&!F.tocada)F.hora=hhmm(new Date());F.dia=x.dia;if(x.dia!=='hoy')F.tocada=true;if(x.dia==='otro'&&F.fecha===ymd(new Date()))F.fecha=ymd(masDias(new Date(),-2))}
+  else if(x.mover){moverHora(+x.mover)}
+  else if('ahora' in x){F.dia='hoy';F.tocada=false;F.hora=hhmm(new Date())}
+  else if('quitar' in x){if(confirm('¿Borrar este apunte?')){$('#ficha').close();borrar(F.edit)}return}
   else if(x.sitio!==undefined){F.sitio=x.sitio;F.nuevo=false}
   else if('nuevo' in x){F.nuevo=true}
   else if('todos' in x){F.todos=!F.todos}
@@ -421,15 +473,21 @@ function ubicar(){
 }
 function guardar(){
   if(!listo())return;
-  let d=new Date();
-  if(F.cuando==='hoy'&&/^\d{1,2}:\d{2}$/.test(F.t)){const[h,m]=F.t.split(':');d.setHours(+h,+m,0,0)}
-  if(F.cuando==='otro'&&F.t){const x=new Date(F.t);if(!isNaN(x))d=x}
+  let d=cuandoF();
   if(d>new Date())d=new Date();
   let place,coord;
   if(F.nuevo){place=`${F.emoji} ${F.nombre.trim().slice(0,60)}`;coord=F.coord}
   else{place=F.sitio;coord=(misSitios().find(x=>x.place===F.sitio)||{}).coord||''}
-  const id=String(siguienteId(filas)).padStart(3,'0');
-  filas.push([id,`${d.getDate()}/${pad(d.getMonth()+1)}/${d.getFullYear()}`,`${d.getHours()}:${pad(d.getMinutes())}:00`,place,coord,F.piss,F.perf]);
+  const fila=[null,`${d.getDate()}/${pad(d.getMonth()+1)}/${d.getFullYear()}`,`${d.getHours()}:${pad(d.getMinutes())}:00`,place,coord,F.piss,F.perf];
+  if(F.edit){
+    const i=filas.findIndex(f=>String(f[0])===String(F.edit));if(i<0)return;
+    const antes=filas[i].slice();fila[0]=antes[0];filas[i]=fila;salvar();
+    $('#ficha').close();pintar();
+    avisar('Cambios guardados.',()=>{const j=filas.findIndex(f=>String(f[0])===String(antes[0]));if(j>=0){filas[j]=antes;salvar();pintar()}});
+    return;
+  }
+  const id=String(siguienteId(filas)).padStart(3,'0');fila[0]=id;
+  filas.push(fila);
   salvar();
   $('#ficha').close();ir('trono');celebrar();
   avisar(azar(GRACIAS),()=>borrar(id,true));
@@ -465,7 +523,7 @@ function pintarCuenta(){
   const S=calcular(R,anioVisto);
   const sel=anios.length>1?`<p><button class="enlace" data-anio="-1" ${anioVisto<=anios[0]?'disabled':''} aria-label="Año anterior">‹</button> ${anioVisto} <button class="enlace" data-anio="1" ${anioVisto>=anios.at(-1)?'disabled':''} aria-label="Año siguiente">›</button></p>`:`<p>${anioVisto}</p>`;
   const cab=`<div class="cab"><h2>La cuenta</h2>${sel}</div>`;
-  if(!S.n){$('#cuenta').innerHTML=cab+`<div class="vacio"><b>🧻</b>Aún no hay nada apuntado este año.</div>`+(R.length?`<section class="bloque">${htmlDiario()}</section>`:'');return}
+  if(!S.n){$('#cuenta').innerHTML=cab+`<div class="vacio"><b>🧻</b>Aún no hay nada apuntado este año.</div>`+(R.length?`<section class="bloque">${htmlDiario()}</section>`:'')+bloqueDatos();return}
   const mm=Math.max(...S.meses,1), hm=Math.max(...S.horas,1);
   const fuerte=DIAS[S.sem.indexOf(Math.max(...S.sem))];
   const hoy=dia0(new Date());
@@ -486,21 +544,28 @@ function pintarCuenta(){
   <section class="bloque"><h3>Lo tuyo son los ${fuerte.endsWith('s')?fuerte:fuerte+'s'}</h3><div class="cal" role="img" aria-label="Calendario: ${S.con} días con apunte">${cal}</div>
     <div class="ley"><span><i style="background:#fff;border:1px solid #E7CFAE"></i>0</span><span><i style="background:#FFC98F"></i>1</span><span><i style="background:#FF8A2B"></i>2</span><span><i style="background:#C8461E"></i>3</span><span><i style="background:#2B160C"></i>4+</span></div></section>
   <div class="acciones"><button class="boton" data-compartir>📸 Compartir mi año en imagen</button></div>
-  <section class="bloque">${htmlDiario()}</section>`;
+  <section class="bloque">${htmlDiario()}</section>${bloqueDatos()}`;
 }
 $('#cuenta').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.anio){anioVisto+= +b.dataset.anio;pintarCuenta()}
   if('compartir' in b.dataset)compartir(b);
+  if('exportar' in b.dataset)exportar();
+  if('importar' in b.dataset)$('#archivo').click();
 });
+function bloqueDatos(){
+  const c=leer('trono-copia',0);
+  return `<section class="bloque"><h3>Tus datos</h3><p class="ayuda" style="padding:0 0 10px">${num(filas.length)} apuntes guardados en este móvil. ${c?`Última copia: ${fecha(new Date(c))}.`:'Aún no has guardado ninguna copia.'}</p>
+   <div class="dos"><button class="boton flojo" data-exportar ${filas.length?'':'disabled'}>⬇️ Exportar .csv</button><button class="boton flojo" data-importar>⬆️ Importar .csv</button></div></section>`;
+}
 /* ---------- El diario (dentro de La cuenta) ---------- */
 function htmlDiario(){
   const R=registros().reverse(), ver=verTodo?R:R.slice(0,15), hoy=dia0(new Date());
-  let html=`<h3>El diario <small style="font-weight:600;color:var(--soft);font-size:14px">· ${num(R.length)} apuntes</small></h3><p class="ayuda" style="padding:0 0 4px">Toca un apunte para borrarlo.</p><div class="ticket">`, ult='';
+  let html=`<h3>El diario <small style="font-weight:600;color:var(--soft);font-size:14px">· ${num(R.length)} apuntes</small></h3><p class="ayuda" style="padding:0 0 4px">Toca un apunte para cambiar la hora o borrarlo.</p><div class="ticket">`, ult='';
   for(const r of ver){
     const k=dkey(r.date);
     if(k!==ult){const n=difDias(r.date,hoy);html+=`<p class="dia">${n===0?'Hoy':n===1?'Ayer':`${DIAS[r.date.getDay()]} ${fecha(r.date)}${r.date.getFullYear()!==hoy.getFullYear()?' de '+r.date.getFullYear():''}`}</p>`;ult=k}
-    html+=`<div class="linea" data-borrar="${esc(r.id)}" role="button" tabindex="0"><time>${r.conHora?r.date.getHours()+':'+pad(r.date.getMinutes()):'—'}</time><div><b>${esc(emojiDe(r.place))} ${esc(nombreDe(r.place))}</b><small>${r.piss==='YES'?'con pis':r.piss==='NO'?'sin pis':''}${r.perf==='YES'?' · perfect':''}</small></div><div class="marcas"><span class="${r.piss==='YES'?'':'no'}" title="Pis">💧</span><span class="${r.perf==='YES'?'':'no'}" title="Perfect">✨</span></div></div>`;
+    html+=`<div class="linea" data-borrar="${esc(r.id)}" role="button" tabindex="0"><time>${r.conHora?r.date.getHours()+':'+pad(r.date.getMinutes()):'—'}</time><div><b>${esc(emojiDe(r.place))} ${esc(nombreDe(r.place))}</b><small>${r.piss==='YES'?'con pis':r.piss==='NO'?'sin pis':''}${r.perf==='YES'?' · perfect':''}</small></div><div class="marcas">${r.piss==='NO'?'<span title="Sin pis">❌</span>':`<span class="${r.piss==='YES'?'':'no'}" title="Pis">💧</span>`}<span class="${r.perf==='YES'?'':'no'}" title="Perfect">✨</span></div></div>`;
   }
   html+='</div>';
   if(R.length>ver.length)html+=`<button class="enlace mas" data-todo>Ver los ${num(R.length)}</button>`;
@@ -509,8 +574,7 @@ function htmlDiario(){
 $('#cuenta').addEventListener('click',e=>{
   if(e.target.closest('[data-todo]')){verTodo=true;pintarCuenta();return}
   const l=e.target.closest('[data-borrar]');if(!l)return;
-  const r=registros().find(x=>x.id===l.dataset.borrar);if(!r)return;
-  if(confirm(`¿Borrar el apunte del ${fecha(r.date)} a las ${r.date.getHours()}:${pad(r.date.getMinutes())} en ${nombreDe(r.place)}?`))borrar(r.id);
+  abrirFicha(null,l.dataset.borrar);
 });
 
 /* ---------- El mapa ---------- */
@@ -646,11 +710,10 @@ function abrirAjustes(){
   d.innerHTML=`<div class="asa"><h2>Tus datos</h2><button class="cerrar" data-cerrar aria-label="Cerrar">✕</button></div>
   <div class="cuerpo">
    ${IOS&&!APP?`<div class="instala"><b>Ponla en tu pantalla de inicio</b>En Safari toca <b>Compartir</b> <span aria-hidden="true">⬆️</span> y luego <b>«Añadir a pantalla de inicio»</b>. Así se abre como una app y Safari no borra tus apuntes si pasas días sin abrirla. Ojo: la app de la pantalla de inicio guarda sus apuntes aparte de Safari. Si ya apuntaste aquí, guarda una copia y cárgala en la app.</div>`:''}
-   <p style="color:var(--soft);font-size:15px">Tus apuntes se guardan solo en este móvil, en este navegador. Nadie más los ve. Haz una copia de vez en cuando por si cambias de móvil o borras Safari.</p>
+   <p style="color:var(--soft);font-size:15px">Tus apuntes se guardan solo en este móvil (dos veces, por seguridad). Nadie más los ve. Exporta una copia de vez en cuando y guárdala en Archivos o iCloud por si cambias de móvil o borras Safari.</p>
    <p class="campo">${num(n)} apunte${n===1?'':'s'}</p>
-   <div class="pie" style="margin-top:8px"><button class="boton" data-exportar ${n?'':'disabled'}>Guardar copia (.csv)</button></div>
-   <div class="pie" style="margin-top:12px"><button class="boton flojo" data-importar>Cargar copia o Excel (.csv)</button></div>
-   <input id="archivo" type="file" accept=".csv,text/csv,text/plain" hidden>
+   <div class="pie" style="margin-top:8px"><button class="boton" data-exportar ${n?'':'disabled'}>⬇️ Exportar .csv</button></div>
+   <div class="pie" style="margin-top:12px"><button class="boton flojo" data-importar>⬆️ Importar .csv</button></div>
    <p class="ayuda" style="padding:10px 2px 0">El CSV usa las columnas ID, DATE, TIME, PLACE, COORDINATES, PISS, PERFECT. Al cargarlo se añaden los apuntes que no tengas ya.</p>
    <p id="c-msg" style="margin-top:12px;font-weight:600;min-height:1.4em"></p>
    ${n?'<button class="enlace" data-vaciar style="color:#C8102E">Borrar todos mis apuntes</button>':''}
@@ -672,8 +735,9 @@ function leerCSV(txt){
 }
 async function exportar(){
   const nombre=`el-trono-${new Date().toISOString().slice(0,10)}.csv`, blob=new Blob([aCSV()],{type:'text/csv'});
-  try{const f=new File([blob],nombre,{type:'text/csv'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'El Trono'});return}}catch(e){if(e.name==='AbortError')return}
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nombre;document.body.appendChild(a);a.click();a.remove();
+  const hecho=()=>{escribir('trono-copia',Date.now());pintar();if($('#ajustes').open)abrirAjustes()};
+  try{const f=new File([blob],nombre,{type:'text/csv'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'El Trono'});hecho();return}}catch(e){if(e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nombre;document.body.appendChild(a);a.click();a.remove();hecho();
 }
 $('#ajustes').addEventListener('click',e=>{
   const d=$('#ajustes');if(e.target===d){d.close();return}
@@ -683,11 +747,11 @@ $('#ajustes').addEventListener('click',e=>{
   if('importar' in b.dataset)$('#archivo').click();
   if('vaciar' in b.dataset&&confirm('¿Seguro? Se borran todos tus apuntes de este móvil. Haz una copia antes.')){filas=[];salvar();d.close();pintar();avisar('Todo borrado. Borrón y cuenta nueva.')}
 });
-$('#ajustes').addEventListener('change',async e=>{
-  if(e.target.id!=='archivo'||!e.target.files[0])return;
-  const m=$('#c-msg');
+$('#archivo').addEventListener('change',async e=>{
+  const file=e.target.files[0];if(!file)return;
+  let msg;
   try{
-    const filasCSV=leerCSV(await e.target.files[0].text());
+    const filasCSV=leerCSV(await file.text());
     const ya=new Set(filas.map(f=>[f[1],f[2],f[3]].map(x=>String(x).trim()).join('|')));
     let n=0;
     for(const r of filasCSV){
@@ -697,8 +761,10 @@ $('#ajustes').addEventListener('change',async e=>{
       const k=[v[1],v[2],v[3]].join('|');if(ya.has(k))continue;ya.add(k);
       v[0]=String(siguienteId(filas)).padStart(3,'0');filas.push(v);n++;
     }
-    salvar();pintar();const cc=$('#ajustes .campo');if(cc)cc.textContent=`${num(filas.length)} apunte${filas.length===1?'':'s'}`;const ex=$('[data-exportar]');if(ex)ex.disabled=!filas.length;m.textContent=n?`Cargados ${num(n)} apuntes.`:'No había apuntes nuevos en ese archivo.';
-  }catch(err){m.textContent='No he podido leer ese archivo.'}
+    salvar();pintar();if($('#ajustes').open)abrirAjustes();
+    msg=n?`Importados ${num(n)} apuntes.`:'No había apuntes nuevos en ese archivo.';
+  }catch(err){msg='No he podido leer ese archivo.'}
+  avisar(msg);const m=$('#c-msg');if(m)m.textContent=msg;
   e.target.value='';
 });
 

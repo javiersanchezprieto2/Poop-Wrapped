@@ -1,5 +1,5 @@
 // El Trono: guarda la app para abrirla sin conexión. Los apuntes viven en localStorage y aquí no se tocan.
-const V='trono-v2', BASE=['./','index.html','manifest.webmanifest','leaflet/leaflet.js','leaflet/leaflet.css','icons/icon-180.png','icons/icon-192.png','icons/icon-512.png'];
+const V='trono-v3', BASE=['./','index.html','manifest.webmanifest','leaflet/leaflet.js','leaflet/leaflet.css','icons/icon-180.png','icons/icon-192.png','icons/icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(BASE)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{
