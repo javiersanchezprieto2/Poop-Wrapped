@@ -1,6 +1,6 @@
 # Poop-Wrapped
 
-**El Trono**: web móvil para apuntar cada visita al baño. Cuándo, en qué váter, si hubo pis y si fue un perfect. Con contador del año, estadísticas, calendario, diario y medallas.
+**El Trono**: web móvil para apuntar cada visita al baño. Cuándo, en qué váter, si hubo pis y si fue un perfect. Con contador del año, estadísticas, calendario, diario, mapa de váteres, medallas y una imagen de tu año para compartir. Funciona sin conexión.
 
 👉 **https://javiersanchezprieto2.github.io/Poop-Wrapped/**
 

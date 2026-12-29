@@ -12,6 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="leaflet/leaflet.css">
 <link rel="preconnect" href="https://fonts.gstatic.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
 <style>
@@ -161,6 +162,19 @@ nav button[aria-current] b{filter:none;opacity:1}
 .pend{display:inline-block;font-size:11px;font-weight:800;color:var(--choc);background:var(--gold);border-radius:8px;padding:1px 7px;margin-left:6px;vertical-align:1px}
 .mas{display:block;margin:14px auto 30px}
 
+/* El mapa */
+#mapa{display:flex;flex-direction:column}
+#lienzo{flex:1 0 auto;min-height:56dvh;isolation:isolate;margin:0 14px;border-radius:20px;overflow:hidden;border:2px solid var(--line)}
+.leaflet-container{background:var(--cream);font:500 13px/1.35 Archivo,system-ui,sans-serif}
+.chincheta{background:var(--orange);border:3px solid var(--cream);border-radius:50%;box-shadow:0 2px 7px #0006;display:grid;place-items:center;color:var(--choc);font:900 17px/1 Archivo,system-ui,sans-serif}
+.globo .leaflet-popup-content-wrapper,.globo .leaflet-popup-tip{background:var(--paper);color:var(--ink)}
+.globo .leaflet-popup-content-wrapper{border-radius:18px}.globo .leaflet-popup-content{margin:12px 14px}
+.globo-in{display:grid;grid-template-columns:34px 1fr;gap:8px;align-items:center}.globo-in .e{font-size:28px}.globo-in b{font:800 17px/1.1 Archivo,system-ui,sans-serif}.globo .globo-in p{margin:4px 0 0;color:var(--soft);font-weight:600}
+#mapa-pie .bloque{border-top:0}
+.sinub{grid-template-columns:28px 1fr auto}.sinub small{font-size:12.5px;color:var(--soft);font-weight:600}.sinub .op{min-height:40px;padding:0 12px;font-size:14px}
+.ticket .dia{padding:14px 0 4px}.ticket .linea{padding:10px 0}
+#hola{margin:auto;border-radius:26px;max-width:min(92vw,440px)}
+
 /* Medallas */
 .medallas{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px 14px 28px}
 .medalla{background:var(--cream);border-radius:20px;padding:14px 12px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px}
@@ -190,19 +204,21 @@ nav button[aria-current] b{filter:none;opacity:1}
   </section>
 </main>
 <main id="cuenta" class="vista" hidden></main>
-<main id="diario" class="vista" hidden></main>
+<main id="mapa" class="vista" hidden><div class="cab"><h2>El mapa</h2><p id="mapa-n"></p></div><div id="lienzo"></div><div id="mapa-pie"></div></main>
 <main id="medallas" class="vista" hidden></main>
 
 <nav>
   <button data-ir="trono" aria-current="page"><b>🚽</b>El trono</button>
   <button data-ir="cuenta"><b>📊</b>La cuenta</button>
-  <button data-ir="diario"><b>📜</b>El diario</button>
+  <button data-ir="mapa"><b>🗺️</b>El mapa</button>
   <button data-ir="medallas"><b>🏅</b>Medallas</button>
 </nav>
 <div id="aviso" role="status" hidden><span></span><button>Deshacer</button></div>
 
 <dialog id="ficha" aria-label="Apuntar"></dialog>
 <dialog id="ajustes" aria-label="Ajustes"></dialog>
+<dialog id="hola" aria-label="Bienvenida"></dialog>
+<script src="leaflet/leaflet.js"></script>
 
 <script>
 'use strict';
@@ -449,7 +465,7 @@ function pintarCuenta(){
   const S=calcular(R,anioVisto);
   const sel=anios.length>1?`<p><button class="enlace" data-anio="-1" ${anioVisto<=anios[0]?'disabled':''} aria-label="Año anterior">‹</button> ${anioVisto} <button class="enlace" data-anio="1" ${anioVisto>=anios.at(-1)?'disabled':''} aria-label="Año siguiente">›</button></p>`:`<p>${anioVisto}</p>`;
   const cab=`<div class="cab"><h2>La cuenta</h2>${sel}</div>`;
-  if(!S.n){$('#cuenta').innerHTML=cab+`<div class="vacio"><b>🧻</b>Aún no hay nada apuntado este año.</div>`;return}
+  if(!S.n){$('#cuenta').innerHTML=cab+`<div class="vacio"><b>🧻</b>Aún no hay nada apuntado este año.</div>`+(R.length?`<section class="bloque">${htmlDiario()}</section>`:'');return}
   const mm=Math.max(...S.meses,1), hm=Math.max(...S.horas,1);
   const fuerte=DIAS[S.sem.indexOf(Math.max(...S.sem))];
   const hoy=dia0(new Date());
@@ -468,31 +484,116 @@ function pintarCuenta(){
   <section class="bloque"><h3>Mes a mes</h3><div class="barras">${S.meses.map((n,i)=>`<div><b>${n||''}</b><i style="height:${80*n/mm}px"></i>${MESES[i][0].toUpperCase()}</div>`).join('')}</div></section>
   <section class="bloque"><h3>A qué hora</h3><div class="barras horas">${S.horas.map((n,i)=>`<div><i style="height:${90*n/hm}px" title="${i}:00 · ${n}"></i>${i%3===0?i:''}</div>`).join('')}</div></section>
   <section class="bloque"><h3>Lo tuyo son los ${fuerte.endsWith('s')?fuerte:fuerte+'s'}</h3><div class="cal" role="img" aria-label="Calendario: ${S.con} días con apunte">${cal}</div>
-    <div class="ley"><span><i style="background:#fff;border:1px solid #E7CFAE"></i>0</span><span><i style="background:#FFC98F"></i>1</span><span><i style="background:#FF8A2B"></i>2</span><span><i style="background:#C8461E"></i>3</span><span><i style="background:#2B160C"></i>4+</span></div></section>`;
+    <div class="ley"><span><i style="background:#fff;border:1px solid #E7CFAE"></i>0</span><span><i style="background:#FFC98F"></i>1</span><span><i style="background:#FF8A2B"></i>2</span><span><i style="background:#C8461E"></i>3</span><span><i style="background:#2B160C"></i>4+</span></div></section>
+  <div class="acciones"><button class="boton" data-compartir>📸 Compartir mi año en imagen</button></div>
+  <section class="bloque">${htmlDiario()}</section>`;
 }
 $('#cuenta').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.anio){anioVisto+= +b.dataset.anio;pintarCuenta()}
+  if('compartir' in b.dataset)compartir(b);
 });
-/* ---------- El diario ---------- */
-function pintarDiario(){
-  const R=registros().reverse(), ver=verTodo?R:R.slice(0,40), hoy=dia0(new Date());
-  if(!R.length){$('#diario').innerHTML=`<div class="cab"><h2>El diario</h2></div><div class="vacio"><b>📜</b>Aquí saldrá cada visita.</div>`;return}
-  let html=`<div class="cab"><h2>El diario</h2><p>${num(R.length)} apuntes</p></div><p class="ayuda">Toca un apunte para borrarlo.</p>`, ult='';
+/* ---------- El diario (dentro de La cuenta) ---------- */
+function htmlDiario(){
+  const R=registros().reverse(), ver=verTodo?R:R.slice(0,15), hoy=dia0(new Date());
+  let html=`<h3>El diario <small style="font-weight:600;color:var(--soft);font-size:14px">· ${num(R.length)} apuntes</small></h3><p class="ayuda" style="padding:0 0 4px">Toca un apunte para borrarlo.</p><div class="ticket">`, ult='';
   for(const r of ver){
     const k=dkey(r.date);
-    if(k!==ult){const n=difDias(r.date,hoy);html+=`<p class="dia">${n===0?'Hoy':n===1?'Ayer':`${DIAS[r.date.getDay()]} ${fecha(r.date)}`}</p>`;ult=k}
+    if(k!==ult){const n=difDias(r.date,hoy);html+=`<p class="dia">${n===0?'Hoy':n===1?'Ayer':`${DIAS[r.date.getDay()]} ${fecha(r.date)}${r.date.getFullYear()!==hoy.getFullYear()?' de '+r.date.getFullYear():''}`}</p>`;ult=k}
     html+=`<div class="linea" data-borrar="${esc(r.id)}" role="button" tabindex="0"><time>${r.conHora?r.date.getHours()+':'+pad(r.date.getMinutes()):'—'}</time><div><b>${esc(emojiDe(r.place))} ${esc(nombreDe(r.place))}</b><small>${r.piss==='YES'?'con pis':r.piss==='NO'?'sin pis':''}${r.perf==='YES'?' · perfect':''}</small></div><div class="marcas"><span class="${r.piss==='YES'?'':'no'}" title="Pis">💧</span><span class="${r.perf==='YES'?'':'no'}" title="Perfect">✨</span></div></div>`;
   }
+  html+='</div>';
   if(R.length>ver.length)html+=`<button class="enlace mas" data-todo>Ver los ${num(R.length)}</button>`;
-  $('#diario').innerHTML=html;
+  return html;
 }
-$('#diario').addEventListener('click',e=>{
-  if(e.target.closest('[data-todo]')){verTodo=true;pintarDiario();return}
+$('#cuenta').addEventListener('click',e=>{
+  if(e.target.closest('[data-todo]')){verTodo=true;pintarCuenta();return}
   const l=e.target.closest('[data-borrar]');if(!l)return;
   const r=registros().find(x=>x.id===l.dataset.borrar);if(!r)return;
   if(confirm(`¿Borrar el apunte del ${fecha(r.date)} a las ${r.date.getHours()}:${pad(r.date.getMinutes())} en ${nombreDe(r.place)}?`))borrar(r.id);
 });
+
+/* ---------- El mapa ---------- */
+let mapa=null, capa=null;
+function lugares(){
+  const m=new Map();
+  for(const r of registros()){const k=r.place.trim()||'🚽 Sin nombre';const g=m.get(k)||{place:k,n:0,pis:0,perf:0,coord:''};g.n++;if(r.piss==='YES')g.pis++;if(r.perf==='YES')g.perf++;if(r.coord)g.coord=r.coord;m.set(k,g)}
+  return [...m.values()].sort((a,b)=>b.n-a.n);
+}
+function pintarMapa(){
+  const L_=lugares(), con=L_.filter(g=>parseCoord(g.coord)), sin=L_.filter(g=>!parseCoord(g.coord));
+  $('#mapa-n').textContent=L_.length?`${num(L_.length)} váter${L_.length===1?'':'es'}`:'';
+  $('#mapa-pie').innerHTML=sin.length?`<div class="bloque"><h3>Sin ubicación</h3><p class="ayuda" style="padding:0 0 8px">Si estás ahí ahora, toca 📍 para clavarlo en el mapa.</p>${sin.map(g=>`<div class="top sinub"><span class="e">${esc(emojiDe(g.place))}</span><div><b>${esc(nombreDe(g.place))}</b><small>${num(g.n)} ${g.n===1?'vez':'veces'}</small></div><button class="op" data-aqui="${esc(g.place)}">📍 Aquí</button></div>`).join('')}</div>`
+    :L_.length?'':`<div class="vacio"><b>🗺️</b>Cuando apuntes con ubicación, aquí saldrán tus váteres.</div>`;
+  if(!window.L){$('#lienzo').innerHTML='<div class="vacio">No se ha podido cargar el mapa.</div>';return}
+  if(!mapa){
+    mapa=L.map('lienzo',{zoomControl:false,attributionControl:true}).setView([40.2,-3.7],5);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(mapa);
+    capa=L.layerGroup().addTo(mapa);
+  }
+  setTimeout(()=>mapa.invalidateSize(),0);
+  capa.clearLayers();
+  const pts=[];
+  for(const g of con){
+    const p=parseCoord(g.coord);pts.push(p);
+    const w=Math.min(64,34+Math.sqrt(g.n)*4);
+    L.marker(p,{icon:L.divIcon({className:'chincheta',html:`<b>${g.n}</b>`,iconSize:[w,w]}),title:nombreDe(g.place),zIndexOffset:g.n*10}).addTo(capa)
+     .bindPopup(`<div class="globo-in"><span class="e">${esc(emojiDe(g.place))}</span><div><b>${esc(nombreDe(g.place))}</b><p>${num(g.n)} ${g.n===1?'vez':'veces'} · ${Math.round(100*g.pis/g.n)}% con pis · ${num(g.perf)} perfect</p></div></div>`,{className:'globo',minWidth:200,maxWidth:260});
+  }
+  if(pts.length===1)mapa.setView(pts[0],15);else if(pts.length)mapa.fitBounds(pts,{padding:[40,40],maxZoom:15});
+}
+$('#mapa').addEventListener('click',e=>{
+  const b=e.target.closest('[data-aqui]');if(!b)return;
+  if(!navigator.geolocation){avisar('Este navegador no da la ubicación.');return}
+  b.textContent='Buscando…';b.disabled=true;
+  navigator.geolocation.getCurrentPosition(p=>{
+    const c=fmtCoord(p.coords.latitude,p.coords.longitude), k=b.dataset.aqui;
+    filas.forEach(f=>{if(String(f[3]).trim()===k)f[4]=c});salvar();pintarMapa();avisar('Clavado en el mapa.');
+  },()=>{b.textContent='📍 Aquí';b.disabled=false;avisar('No he podido ubicarte. Revisa el permiso de ubicación.')},{enableHighAccuracy:true,timeout:12000,maximumAge:60000});
+});
+
+/* ---------- Compartir mi año en imagen ---------- */
+async function tarjeta(anio){
+  const S=calcular(registros(),anio), c=document.createElement('canvas'), W=c.width=1080, H=c.height=1350, x=c.getContext('2d');
+  try{await Promise.all(['900 100px Archivo','700 40px Archivo'].map(f=>document.fonts.load(f)))}catch(e){}
+  const F='Archivo, system-ui, sans-serif';
+  const g=x.createRadialGradient(W/2,0,100,W/2,300,1200);g.addColorStop(0,'#4A2715');g.addColorStop(1,'#2B160C');x.fillStyle=g;x.fillRect(0,0,W,H);
+  x.fillStyle='#FFF1DC';x.fillRect(0,0,W,150);for(let i=0;i<=22;i++){x.beginPath();x.arc(i*50,150,25,0,7);x.fill()}
+  const tx=(s,px,py,f,col='#FFF1DC',al='left')=>{x.font=f;x.fillStyle=col;x.textAlign=al;x.fillText(s,px,py)};
+  tx('El Trono',60,112,`900 84px ${F}`,'#2B160C');x.font=`900 84px ${F}`;tx('.',60+x.measureText('El Trono').width,112,`900 84px ${F}`,'#FF8A2B');
+  tx(String(anio),W-60,108,`800 62px ${F}`,'#7A5A44','right');
+  tx(num(S.n),W/2,590,`900 380px ${F}`,'#FFF1DC','center');
+  tx(`cagadas · ${num(S.n/Math.max(S.nd,1),2)} al día`,W/2,680,`700 46px ${F}`,'#FFF1DCcc','center');
+  const cifras=[[num(S.mejor),'mejor racha'],[pct(S.pis),'con pis'],[pct(S.perf),'perfect'],[num(S.rn),'día récord']];
+  cifras.forEach(([v,l],i)=>{const cx=60+i*(W-120)/4+(W-120)/8;tx(v,cx,800,`900 78px ${F}`,['#C5F24A','#4FB3E8','#FFC53D','#FF6FA8'][i],'center');tx(l,cx,850,`700 30px ${F}`,'#FFF1DCaa','center')});
+  x.fillStyle='#FFF1DC';x.beginPath();x.roundRect(50,920,W-100,370,46);x.fill();
+  tx('Mis váteres de confianza',90,990,`800 40px ${F}`,'#2B160C');
+  S.top.slice(0,3).forEach((t,i)=>{const y=1065+i*80;tx(emojiDe(t.place),90,y,`52px ${F}`,'#2B160C');let n=nombreDe(t.place);x.font=`700 40px ${F}`;while(x.measureText(n).width>640&&n.length>3)n=n.slice(0,-2);if(n!==nombreDe(t.place))n=n.trim()+'…';tx(n,170,y,`700 40px ${F}`,'#2B160C');tx(num(t.n),W-90,y,`900 44px ${F}`,'#FF8A2B','right')});
+  return new Promise(r=>c.toBlob(b=>r(new File([b],`el-trono-${anio}.png`,{type:'image/png'})),'image/png'));
+}
+async function compartir(b){
+  const t=b.textContent;b.disabled=true;b.textContent='Preparando…';
+  try{
+    const f=await tarjeta(anioVisto);
+    if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:'Mi año en El Trono'})}catch(e){}}
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove()}
+  }catch(e){avisar('No he podido crear la imagen.')}
+  b.disabled=false;b.textContent=t;
+}
+
+/* ---------- Bienvenida ---------- */
+function bienvenida(){
+  if(leer('trono-hola',false)||filas.length)return;
+  const h=$('#hola');
+  h.innerHTML=`<div class="cuerpo" style="padding-top:26px;text-align:center"><div style="font-size:74px;line-height:1">🚽</div><h2 style="font:900 30px/1.05 Archivo,system-ui,sans-serif;font-stretch:120%;margin:12px 0 10px">¡Bienvenido a tu trono!</h2>
+   <p style="color:var(--soft);font-size:16px;max-width:22em;margin:0 auto">Cada vez que vayas, toca <b>💩 Apúntala</b>: dónde, si hubo pis y si fue un perfect. A final de año tendrás tu propio Wrapped.</p>
+   <p style="color:var(--soft);font-size:15px;max-width:22em;margin:12px auto 0">Tus apuntes se guardan solo en este móvil. Nadie más los ve.</p>
+   ${IOS&&!APP?`<div class="instala" style="text-align:left;margin-top:18px"><b>Antes de nada: ponla en tu pantalla de inicio</b>Toca <b>Compartir</b> ⬆️ en Safari y luego <b>«Añadir a pantalla de inicio»</b>. Ábrela siempre desde el icono.</div>`:''}
+   <div class="pie"><button class="boton" data-empezar>Empezar</button></div></div>`;
+  h.showModal();
+}
+$('#hola').addEventListener('click',e=>{if(e.target.closest('[data-empezar]')||e.target===$('#hola'))$('#hola').close()});
+$('#hola').addEventListener('close',()=>escribir('trono-hola',true));
 
 /* ---------- Medallas ---------- */
 function medallas(){
@@ -521,15 +622,23 @@ function pintarMedallas(){
 
 /* ---------- Navegación ---------- */
 function ir(v){vista=v;$$('.vista').forEach(m=>{m.hidden=m.id!==v});$$('nav button').forEach(b=>b.dataset.ir===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));$('#'+v).scrollTop=0;pintar()}
-function pintar(){pintarTrono();if(vista==='cuenta')pintarCuenta();if(vista==='diario')pintarDiario();if(vista==='medallas')pintarMedallas()}
-$('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)ir(b.dataset.ir)});
+function pintar(){pintarTrono();if(vista==='cuenta')pintarCuenta();if(vista==='mapa')pintarMapa();if(vista==='medallas')pintarMedallas()}
+$('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b){verTodo=false;ir(b.dataset.ir)}});
 $('#apuntar').addEventListener('click',()=>abrirFicha());
 $('#rapido').addEventListener('click',e=>{const b=e.target.closest('[data-rapido]');if(b)apuntarRapido(+b.dataset.rapido)});
 $('#estado').addEventListener('click',e=>{if(e.target.closest('[data-instalar]'))abrirAjustes()});
 $('#engranaje').addEventListener('click',abrirAjustes);
 $('#ficha').addEventListener('click',e=>{if(e.target===$('#ficha'))$('#ficha').close()});
 setInterval(pintarTrono,60000);
-pintar();
+pintar();bienvenida();
+// Funciona sin conexión y se actualiza sola al publicar una versión nueva (los apuntes no se tocan)
+if('serviceWorker' in navigator&&isSecureContext&&location.protocol==='https:'){
+  const habia=!!navigator.serviceWorker.controller;let pendiente=false;
+  const recargar=()=>{if(pendiente&&!$$('dialog').some(d=>d.open))location.reload()};
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(habia){pendiente=true;recargar()}});
+  $$('dialog').forEach(d=>d.addEventListener('close',()=>setTimeout(recargar,400)));
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})).catch(()=>{});
+}
 
 /* ---------- Ajustes: tus datos ---------- */
 function abrirAjustes(){
