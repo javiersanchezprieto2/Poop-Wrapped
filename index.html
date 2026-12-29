@@ -172,6 +172,7 @@ nav button[aria-current] b{filter:none;opacity:1}
 input[type=date]{width:100%;min-height:50px;border-radius:16px;border:2px solid var(--line);background:#fff;padding:0 14px;font-size:17px;margin-top:10px;-webkit-appearance:none;appearance:none}
 .sino .op.nopis[aria-pressed=true]{background:#FFD4D4;color:var(--choc)}
 .dos .boton{font-size:16px}
+.opc{text-transform:none;letter-spacing:0;font-weight:600;font-size:12px;opacity:.75}
 
 /* El mapa */
 #mapa{display:flex;flex-direction:column}
@@ -427,16 +428,16 @@ function pintarFicha(){
    ${F.nuevo?`<input id="nombre" type="text" maxlength="60" placeholder="Ej.: Baño del bar de abajo" value="${esc(F.nombre)}" autocomplete="off" aria-label="Nombre del sitio">
    <div class="emojis">${EMOJIS.map(e=>`<button data-emoji="${e}" aria-pressed="${F.emoji===e}">${e}</button>`).join('')}</div>
    <div class="gps"><button data-gps>📍 Usar mi ubicación</button><span id="gpstxt">${esc(F.gps||(F.coord?F.coord:'Opcional: sale en el mapa del Wrapped.'))}</span></div>`:''}
-   <p class="campo">¿Hubo pis?</p>
+   <p class="campo">¿Hubo pis? <small class="opc">opcional</small></p>
    <div class="sino">${op('piss','YES',F.piss==='YES','<span>💧</span>Sí','si')}${op('piss','NO',F.piss==='NO','<span>❌</span>No','nopis')}</div>
-   <p class="campo">¿Perfect?</p>
+   <p class="campo">¿Perfect? <small class="opc">opcional</small></p>
    <div class="sino">${op('perf','YES',F.perf==='YES','<span>✨</span>Perfect','perf')}${op('perf','NO',F.perf==='NO','<span>🧻</span>Papel')}</div>
    <div class="pie"><button class="boton" data-guardar ${listo()?'':'disabled'}>${F.edit?'✔️ Guardar cambios':'🚽 Tirar de la cadena'}</button></div>
    ${F.edit?'<div class="pie" style="margin-top:14px;text-align:center"><button class="enlace" data-quitar style="color:#C8102E">Borrar este apunte</button></div>':''}
   </div>`;
 }
 const local=d=>{const x=new Date(d-d.getTimezoneOffset()*6e4);return x.toISOString().slice(0,16)};
-function listo(){return (F.nuevo?F.nombre.trim().length>0:!!F.sitio)&&F.piss&&F.perf}
+function listo(){return F.nuevo?F.nombre.trim().length>0:!!F.sitio}
 $('#ficha').addEventListener('input',e=>{
   if(e.target.id==='nombre'){F.nombre=e.target.value;const b=$('[data-guardar]');b.disabled=!listo()}
   if(e.target.id==='hora'&&e.target.value){F.hora=e.target.value;F.tocada=true;const a=$('.reloj-ayuda');if(a)a.innerHTML=cuandoF()>new Date()?'⚠️ Esa hora aún no ha llegado: se guardará como ahora.':'<button class="enlace" data-ahora>Volver a ahora</button>'}
@@ -454,8 +455,8 @@ $('#ficha').addEventListener('click',e=>{
   else if('nuevo' in x){F.nuevo=true}
   else if('todos' in x){F.todos=!F.todos}
   else if(x.emoji){F.emoji=x.emoji}
-  else if(x.piss){F.piss=x.piss}
-  else if(x.perf){F.perf=x.perf}
+  else if(x.piss){F.piss=F.piss===x.piss?null:x.piss}
+  else if(x.perf){F.perf=F.perf===x.perf?null:x.perf}
   else if('gps' in x){ubicar();return}
   else if('guardar' in x){guardar();return}
   else return;
@@ -476,7 +477,7 @@ function guardar(){
   let place,coord;
   if(F.nuevo){place=`${F.emoji} ${F.nombre.trim().slice(0,60)}`;coord=F.coord}
   else{place=F.sitio;coord=(misSitios().find(x=>x.place===F.sitio)||{}).coord||''}
-  const fila=[null,`${d.getDate()}/${pad(d.getMonth()+1)}/${d.getFullYear()}`,`${d.getHours()}:${pad(d.getMinutes())}:00`,place,coord,F.piss,F.perf];
+  const fila=[null,`${d.getDate()}/${pad(d.getMonth()+1)}/${d.getFullYear()}`,`${d.getHours()}:${pad(d.getMinutes())}:00`,place,coord,F.piss||'',F.perf||''];
   if(F.edit){
     const i=filas.findIndex(f=>String(f[0])===String(F.edit));if(i<0)return;
     const antes=filas[i].slice();fila[0]=antes[0];filas[i]=fila;salvar();
