@@ -132,7 +132,7 @@ nav button[aria-current] b{filter:none;opacity:1}
 .barras i{width:100%;border-radius:4px 4px 0 0;background:var(--orange);margin:3px 0}
 .barras b{font-size:11px;color:var(--ink)}
 .horas i{background:var(--pink)}
-.horas div{font-size:9px}
+.horas{gap:1px}.horas div{font-size:10px;overflow:visible}.horas span{height:12px;white-space:nowrap}.horas i{border-radius:2px 2px 0 0}
 .cal{display:grid;grid-template-columns:22px repeat(31,minmax(0,1fr));gap:2px;font-size:10px;font-weight:700;color:var(--soft);align-items:center}
 .cal i{aspect-ratio:1;border-radius:2px;background:#fff;border:1px solid #E7CFAE}
 .cal i.c1{background:#FFC98F;border:0}.cal i.c2{background:var(--orange);border:0}.cal i.c3{background:#C8461E;border:0}.cal i.c4{background:var(--choc);border:0}
@@ -163,9 +163,9 @@ nav button[aria-current] b{filter:none;opacity:1}
 .mas{display:block;margin:14px auto 30px}
 
 /* Hora */
-.reloj{display:grid;grid-template-columns:48px 48px 1fr 48px 48px;gap:6px;align-items:center;margin-top:10px}
+.reloj{display:grid;grid-template-columns:1fr;align-items:center;margin-top:10px}
 .reloj button{height:56px;border-radius:16px;background:var(--cream);font-weight:800;font-size:15px}
-.reloj input[type=time]{margin:0;height:56px;text-align:center;font:900 24px/1 Archivo,system-ui,sans-serif;font-variant-numeric:tabular-nums;padding:0 6px;-webkit-appearance:none;appearance:none;display:flex;align-items:center;justify-content:center}
+.reloj input[type=time]{margin:0;height:60px;text-align:center;font:900 28px/1 Archivo,system-ui,sans-serif;font-variant-numeric:tabular-nums;padding:0 6px;-webkit-appearance:none;appearance:none;display:flex;align-items:center;justify-content:center}
 .reloj input[type=time]::-webkit-calendar-picker-indicator{display:none}
 .reloj input[type=time]::-webkit-date-and-time-value{text-align:center}
 .reloj-ayuda{padding:8px 2px 0;min-height:30px}.reloj-ayuda .enlace{min-height:30px;padding:0;font-size:13px}
@@ -330,7 +330,7 @@ function calcular(R,anio){
   let act=0;{let d=c(fin)?fin:masDias(fin,-1);while(d>=ini&&c(d)){act++;d=masDias(d,-1)}}
   let rd=null,rn=0;for(const d of dias)if(c(d)>rn){rn=c(d);rd=d}
   const pisR=T.filter(r=>r.piss==='YES'||r.piss==='NO'), perR=T.filter(r=>r.perf==='YES'||r.perf==='NO');
-  const horas=Array(24).fill(0);T.forEach(r=>{if(r.conHora)horas[r.date.getHours()]++});
+  const horas=Array(48).fill(0);T.forEach(r=>{if(r.conHora)horas[r.date.getHours()*2+(r.date.getMinutes()>=30?1:0)]++});
   const meses=Array(12).fill(0);T.forEach(r=>meses[r.date.getMonth()]++);
   const sem=Array(7).fill(0);T.forEach(r=>sem[r.date.getDay()]++);
   return {T,by,c,dias,n:T.length,nd:dias.length,con:dias.filter(d=>c(d)).length,mejor,mi,mf,seca,si,sf,act,rd,rn,
@@ -416,11 +416,9 @@ function pintarFicha(){
    <div class="fila">${op('dia','hoy',F.dia==='hoy','Hoy')}${op('dia','ayer',F.dia==='ayer','Ayer')}${op('dia','otro',F.dia==='otro',F.dia==='otro'?`${cu.getDate()} ${MESES[cu.getMonth()].slice(0,3)}`:'Otro día')}</div>
    ${F.dia==='otro'?`<input id="fecha" type="date" value="${esc(F.fecha)}" max="${ymd(ahora)}" aria-label="Fecha">`:''}
    <div class="reloj">
-     <button data-mover="-30">−30</button><button data-mover="-5">−5</button>
      <input id="hora" type="time" value="${esc(F.dia==='hoy'&&!F.tocada?hhmm(ahora):F.hora)}" aria-label="Hora">
-     <button data-mover="5">+5</button><button data-mover="30">+30</button>
    </div>
-   <p class="ayuda reloj-ayuda">${fut?'⚠️ Esa hora aún no ha llegado: se guardará como ahora.':F.dia==='hoy'&&!F.tocada?'Ahora mismo. Toca la hora o los botones para cambiarla.':`<button class="enlace" data-ahora>Volver a ahora</button>`}</p>
+   <p class="ayuda reloj-ayuda">${fut?'⚠️ Esa hora aún no ha llegado: se guardará como ahora.':F.dia==='hoy'&&!F.tocada?'Ahora mismo. Toca la hora para cambiarla.':`<button class="enlace" data-ahora>Volver a ahora</button>`}</p>
    <div hidden>   </div>
    <p class="campo">¿Dónde?</p>
    <div class="sitios">${vis.map(x=>`<button class="op" data-sitio="${esc(x.place)}" aria-pressed="${!F.nuevo&&F.sitio===x.place}"><span class="e">${esc(emojiDe(x.place))}</span><span><b>${esc(nombreDe(x.place))}</b><small>${x.n?`${num(x.n)} ${x.n===1?'vez':'veces'}`:'Sugerido'}</small></span></button>`).join('')}
@@ -540,7 +538,7 @@ function pintarCuenta(){
     <div class="anillo">${anillo(S.perf,'#FFC53D')}<div><b>${pct(S.perf)}</b><span>${num(S.nperf)} perfect</span></div></div></div></section>
   <section class="bloque"><h3>Los váteres de confianza</h3>${S.top.slice(0,6).map(x=>`<div class="top"><span class="e">${esc(emojiDe(x.place))}</span><div><b>${esc(nombreDe(x.place))}</b><i style="width:${100*x.n/S.top[0].n}%"></i></div><strong>${num(x.n)}</strong></div>`).join('')}</section>
   <section class="bloque"><h3>Mes a mes</h3><div class="barras">${S.meses.map((n,i)=>`<div><b>${n||''}</b><i style="height:${80*n/mm}px"></i>${MESES[i][0].toUpperCase()}</div>`).join('')}</div></section>
-  <section class="bloque"><h3>A qué hora</h3><div class="barras horas">${S.horas.map((n,i)=>`<div><i style="height:${90*n/hm}px" title="${i}:00 · ${n}"></i>${i%3===0?i:''}</div>`).join('')}</div></section>
+  <section class="bloque"><h3>A qué hora</h3>${(()=>{const k=S.horas.indexOf(hm),f=i=>`${Math.floor(i/2)}:${i%2?'30':'00'}`;return `<p class="ayuda" style="padding:0 0 10px">Tu media hora favorita: <b>de ${f(k)} a ${f(k+1===48?0:k+1)}</b>, con ${num(hm)}.</p>`})()}<div class="barras horas">${S.horas.map((n,i)=>`<div><i style="height:${90*n/hm}px" title="${Math.floor(i/2)}:${i%2?'30':'00'} · ${n}"></i><span>${i%6===0?i/2:''}</span></div>`).join('')}</div></section>
   <section class="bloque"><h3>Lo tuyo son los ${fuerte.endsWith('s')?fuerte:fuerte+'s'}</h3><div class="cal" role="img" aria-label="Calendario: ${S.con} días con apunte">${cal}</div>
     <div class="ley"><span><i style="background:#fff;border:1px solid #E7CFAE"></i>0</span><span><i style="background:#FFC98F"></i>1</span><span><i style="background:#FF8A2B"></i>2</span><span><i style="background:#C8461E"></i>3</span><span><i style="background:#2B160C"></i>4+</span></div></section>
   <div class="acciones"><button class="boton" data-compartir>📸 Compartir mi año en imagen</button></div>
