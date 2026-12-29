@@ -155,6 +155,9 @@ nav button[aria-current] b{filter:none;opacity:1}
 .linea small{font-size:12.5px;color:var(--soft);font-weight:600}
 .marcas{display:flex;gap:4px;font-size:18px}
 .marcas .no{opacity:.18;filter:grayscale(1)}
+.ayuda{font-size:13px;color:var(--soft);font-weight:600;padding:0 18px 4px}
+.linea{cursor:pointer}
+.instala{background:var(--choc);color:var(--cream);border-radius:18px;padding:14px 16px;margin-bottom:14px;font-size:15px;line-height:1.35}.instala>b:first-child{display:block;font-size:17px;margin-bottom:4px;color:var(--lime)}
 .pend{display:inline-block;font-size:11px;font-weight:800;color:var(--choc);background:var(--gold);border-radius:8px;padding:1px 7px;margin-left:6px;vertical-align:1px}
 .mas{display:block;margin:14px auto 30px}
 
@@ -172,11 +175,11 @@ nav button[aria-current] b{filter:none;opacity:1}
 </style>
 </head>
 <body>
-<header class="papel"><h1>El Trono<span>.</span></h1><span class="der"><span id="anio"></span><button id="engranaje" aria-label="Ajustes">⚙️</button></span></header>
+<header class="papel"><h1>El Trono<span>.</span></h1><span class="der"><span id="anio"></span><button id="engranaje" aria-label="Tus datos">⚙️</button></span></header>
 
 <main id="trono" class="vista">
   <section class="taza" aria-live="polite">
-    <div class="estado"><span id="estado" class="pill"><i></i><span>Conectando con tu hoja…</span></span></div>
+    <div class="estado"><span id="estado" class="pill"><i></i><span></span></span></div>
     <div class="burbujas" aria-hidden="true"></div>
     <div class="conteo"><strong id="total">0</strong><p id="frase"></p></div>
     <div class="hoy"><div id="cacas"></div><p id="resumen"></p></div>
@@ -203,7 +206,7 @@ nav button[aria-current] b{filter:none;opacity:1}
 
 <script>
 'use strict';
-const K_CACHE='trono-cache-v1', K_PEND='trono-pend-v1', K_CONF='trono-conf-v1';
+const K_DATOS='trono-datos-v1';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const MESES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 const DIAS=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
@@ -220,21 +223,16 @@ const difDias=(a,b)=>Math.round((dia0(b)-dia0(a))/864e5);
 /* ---------- Estado ---------- */
 const leer=(k,def)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??def}catch(e){return def}};
 const escribir=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
-let filas=leer(K_CACHE,{v:null}).v;            // valores de la hoja (o null si nunca se ha leído)
-let leidoEn=leer(K_CACHE,{t:0}).t||0;
-let pend=leer(K_PEND,[]);                        // apuntes aún sin subir
-if(!Array.isArray(pend))pend=[];
-let conf=leer(K_CONF,{})||{}, conectado=false, subiendo=false, error='';
-const hayConf=()=>/^https:\/\/script\.google(usercontent)?\.com\//.test(conf.url||'')&&!!conf.key;
-/* ---------- API: Apps Script de tu hoja ---------- */
-async function api(action,extra={}){
-  if(!hayConf())throw new Error('sin configurar');
-  const r=await fetch(conf.url,{method:'POST',body:JSON.stringify({key:conf.key,action,...extra}),redirect:'follow'});
-  if(!r.ok)throw new Error('HTTP '+r.status);
-  const j=await r.json();
-  if(!j.ok)throw new Error(j.error||'error');
-  return j;
+// Los apuntes viven solo en este navegador: [[id, d/mm/aaaa, h:mm:ss, sitio, coordenadas, YES/NO, YES/NO], ...]
+let filas=leer(K_DATOS,null);
+if(!Array.isArray(filas)){ // trae lo que hubiera de la versión conectada a Google Sheets
+  const viejo=leer('trono-cache-v1',{}), pv=leer('trono-pend-v1',[]);
+  filas=Array.isArray(viejo&&viejo.v)?viejo.v.filter(r=>/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(String(r[1]||'').trim())).map(r=>r.slice(0,7).map(x=>String(x??''))):[];
+  if(Array.isArray(pv))for(const q of pv)filas.push([String(siguienteId(filas)).padStart(3,'0'),q.d,q.t,q.place,q.coord,q.piss,q.perf]);
+  escribir(K_DATOS,filas);
 }
+function salvar(){if(!escribir(K_DATOS,filas))avisar('No he podido guardar. Haz una copia desde ⚙️.')}
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 let vista='trono', verTodo=false;
 
 /* ---------- Leer la hoja ---------- */
@@ -251,7 +249,6 @@ function registros(){
     const date=new Date(+m[3],+m[2]-1,+m[1],tm?+tm[1]:0,tm?+tm[2]:0);
     R.push({id,date,conHora:!!tm,place,coord,piss:piss.toUpperCase(),perf:perf.toUpperCase()});
   }
-  for(const p of pend)R.push({id:'',date:new Date(p.ts),conHora:true,place:p.place,coord:p.coord,piss:p.piss,perf:p.perf,pend:p.lid});
   R.sort((a,b)=>a.date-b.date);
   return R;
 }
@@ -330,29 +327,30 @@ function haceCuanto(d){
   const h=Math.round(m/60);if(h<24)return `hace ${h} h`;
   const n=difDias(d,new Date());return n===1?'ayer':`hace ${n} días`;
 }
+const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const APP=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 function pintarEstado(){
   const e=$('#estado'), t=e.querySelector('span');
   e.className='pill';
-  if(subiendo){t.textContent='Subiendo a tu hoja…';return}
-  if(error){e.classList.add('mal');t.innerHTML=`${esc(error)} <button data-reintentar>Reintentar</button>`;return}
-  if(conectado){e.classList.add('ok');t.textContent=pend.length?`${pend.length} sin subir`:`Conectado a tu hoja · ${horaDe(leidoEn)}`;return}
-  if(!hayConf()){e.classList.add('mal');t.innerHTML=`${pend.length?esc(pend.length+' en este móvil · '):''}<button data-ajustes>Conecta tu hoja</button>`;return}
-  if(!navigator.onLine){e.classList.add('mal');t.textContent=pend.length?`Sin conexión · ${pend.length} guardada${pend.length>1?'s':''} en este móvil`:'Sin conexión · se guarda en este móvil';return}
-  t.textContent='Conectando con tu hoja…';
+  if(IOS&&!APP){e.classList.add('mal');t.innerHTML='<button data-instalar>Ponla en tu pantalla de inicio</button>';return}
+  const n=filas.length;e.classList.add('ok');
+  t.textContent=n?`${num(n)} apunte${n===1?'':'s'} en este móvil`:'Apunta la primera y empieza la cuenta';
 }
 const horaDe=t=>{const d=new Date(t||Date.now());return d.getHours()+':'+pad(d.getMinutes())};
 
 /* ---------- La ficha (apuntar) ---------- */
 let F=null;
 const EMOJIS=['🚽','🏠','🏢','🏦','🏖️','🏨','✈️','🍽️','⛽','🌲','🏟️','🎉'];
+const SUGERIDOS=['🏠 Casa','🏢 Trabajo','🎓 Clase','🍻 Bar','🍽️ Restaurante','🏋️ Gimnasio'].map(place=>({place,n:0,coord:''}));
+const misSitios=()=>{const s=sitios(registros());return s.length?s:SUGERIDOS};
 function abrirFicha(lugar){
   const s=sitios(registros()), ult=registros().at(-1);
-  F={cuando:'ahora',t:'',sitio:lugar??(ult?ult.place.trim():(s[0]?.place||'')),nuevo:!s.length,nombre:'',emoji:'🚽',coord:'',piss:null,perf:null,todos:false,gps:''};
+  F={cuando:'ahora',t:'',sitio:lugar??(ult?ult.place.trim():(s[0]?.place||'')),nuevo:false,nombre:'',emoji:'🚽',coord:'',piss:null,perf:null,todos:false,gps:''};
   if(!s.length)F.sitio='';
   pintarFicha();$('#ficha').showModal();$('#ficha').scrollTop=0;
 }
 function pintarFicha(){
-  const s=sitios(registros()), vis=F.todos?s:s.slice(0,8);
+  const s=misSitios(), vis=F.todos?s:s.slice(0,8);
   if(F.sitio&&!vis.some(x=>x.place===F.sitio)){const x=s.find(x=>x.place===F.sitio);if(x)vis.push(x)}
   const op=(at,v,on,tx,cl='')=>`<button class="op ${cl}" data-${at}="${esc(v)}" aria-pressed="${on}">${tx}</button>`;
   const ahora=new Date();
@@ -363,7 +361,7 @@ function pintarFicha(){
    ${F.cuando==='hoy'?`<input id="hora" type="time" value="${esc(F.t||`${pad(ahora.getHours())}:${pad(ahora.getMinutes())}`)}" aria-label="Hora">`:''}
    ${F.cuando==='otro'?`<input id="fecha" type="datetime-local" value="${esc(F.t||local(ahora))}" max="${local(ahora)}" aria-label="Fecha y hora">`:''}
    <p class="campo">¿Dónde?</p>
-   <div class="sitios">${vis.map(x=>`<button class="op" data-sitio="${esc(x.place)}" aria-pressed="${!F.nuevo&&F.sitio===x.place}"><span class="e">${esc(emojiDe(x.place))}</span><span><b>${esc(nombreDe(x.place))}</b><small>${num(x.n)} ${x.n===1?'vez':'veces'}</small></span></button>`).join('')}
+   <div class="sitios">${vis.map(x=>`<button class="op" data-sitio="${esc(x.place)}" aria-pressed="${!F.nuevo&&F.sitio===x.place}"><span class="e">${esc(emojiDe(x.place))}</span><span><b>${esc(nombreDe(x.place))}</b><small>${x.n?`${num(x.n)} ${x.n===1?'vez':'veces'}`:'Sugerido'}</small></span></button>`).join('')}
     <button class="op" data-nuevo aria-pressed="${F.nuevo}"><span class="e">＋</span><span><b>Sitio nuevo</b><small>Ponle nombre</small></span></button></div>
    ${s.length>8?`<button class="enlace" data-todos>${F.todos?'Ver menos':`Ver los ${s.length} sitios`}</button>`:''}
    ${F.nuevo?`<input id="nombre" type="text" maxlength="60" placeholder="Ej.: Baño del bar de abajo" value="${esc(F.nombre)}" autocomplete="off" aria-label="Nombre del sitio">
@@ -413,13 +411,17 @@ function guardar(){
   if(d>new Date())d=new Date();
   let place,coord;
   if(F.nuevo){place=`${F.emoji} ${F.nombre.trim().slice(0,60)}`;coord=F.coord}
-  else{place=F.sitio;coord=(sitios(registros()).find(x=>x.place===F.sitio)||{}).coord||''}
-  const p={lid:Date.now().toString(36)+Math.random().toString(36).slice(2,6),ts:d.getTime(),
-    d:`${d.getDate()}/${pad(d.getMonth()+1)}/${d.getFullYear()}`,t:`${d.getHours()}:${pad(d.getMinutes())}:00`,place,coord,piss:F.piss,perf:F.perf};
-  pend.push(p);escribir(K_PEND,pend);
+  else{place=F.sitio;coord=(misSitios().find(x=>x.place===F.sitio)||{}).coord||''}
+  const id=String(siguienteId(filas)).padStart(3,'0');
+  filas.push([id,`${d.getDate()}/${pad(d.getMonth()+1)}/${d.getFullYear()}`,`${d.getHours()}:${pad(d.getMinutes())}:00`,place,coord,F.piss,F.perf]);
+  salvar();
   $('#ficha').close();ir('trono');celebrar();
-  avisar(azar(GRACIAS),()=>deshacer(p.lid));
-  subir();
+  avisar(azar(GRACIAS),()=>borrar(id,true));
+}
+function borrar(id,deshecho){
+  const i=filas.findIndex(f=>String(f[0])===String(id));if(i<0)return;
+  const [quitada]=filas.splice(i,1);salvar();pintar();
+  avisar(deshecho?'Borrada. Aquí no ha pasado nada.':'Apunte borrado.',deshecho?null:()=>{filas.push(quitada);salvar();pintar()});
 }
 function apuntarRapido(i){abrirFicha(sitios(registros())[i]?.place)}
 function celebrar(){
@@ -427,38 +429,6 @@ function celebrar(){
   const b=$('.burbujas');b.innerHTML='';
   if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
   for(let i=0;i<14;i++){const e=document.createElement('i');e.textContent=azar(['💩','🧻','✨','💩']);e.style.left=Math.random()*92+'%';e.style.setProperty('--r',(Math.random()*120-60)+'deg');e.style.animationDelay=Math.random()*.5+'s';b.appendChild(e)}
-}
-
-/* ---------- Subir y deshacer ---------- */
-const subidos=new Map(); // lid -> rango en la hoja
-async function subir(){
-  pintar();
-  if(!hayConf()||subiendo||!pend.length)return;
-  subiendo=true;error='';pintarEstado();
-  try{
-    while(pend.length){
-      const p=pend[0];
-      const r=await api('append',{lid:p.lid,row:[p.d,p.t,p.place,p.coord,p.piss,p.perf]});
-      subidos.set(p.lid,{row:r.row,id:r.id});
-      pend.shift();escribir(K_PEND,pend);
-      filas=(filas||[]).concat([[r.id,p.d,p.t,p.place,p.coord,p.piss,p.perf]]);escribir(K_CACHE,{v:filas,t:leidoEn});
-    }
-    conectado=true;
-  }catch(e){error=fallo(e,`No he podido subir ${pend.length}`);console.error(e)}
-  subiendo=false;pintar();
-}
-function fallo(e,def){return /clave/.test(e.message)?'La clave no coincide':def}
-async function deshacer(lid){
-  const i=pend.findIndex(p=>p.lid===lid);
-  if(i>=0){pend.splice(i,1);escribir(K_PEND,pend);pintar();avisar('Borrada. Aquí no ha pasado nada.');return}
-  const s=subidos.get(lid);
-  if(!s){avisar('Ya estaba en la hoja. Bórrala desde Google Sheets.');return}
-  try{
-    await api('delete',{row:s.row,id:s.id});
-    subidos.delete(lid);
-    filas=(filas||[]).filter(f=>String(f[0])!==String(s.id));escribir(K_CACHE,{v:filas,t:leidoEn});
-    pintar();avisar('Borrada de la hoja.');
-  }catch(e){avisar('No he podido borrarla. Hazlo desde Google Sheets.')}
 }
 
 /* ---------- Aviso ---------- */
@@ -508,16 +478,21 @@ $('#cuenta').addEventListener('click',e=>{
 function pintarDiario(){
   const R=registros().reverse(), ver=verTodo?R:R.slice(0,40), hoy=dia0(new Date());
   if(!R.length){$('#diario').innerHTML=`<div class="cab"><h2>El diario</h2></div><div class="vacio"><b>📜</b>Aquí saldrá cada visita.</div>`;return}
-  let html=`<div class="cab"><h2>El diario</h2><p>${num(R.length)} apuntes</p></div>`, ult='';
+  let html=`<div class="cab"><h2>El diario</h2><p>${num(R.length)} apuntes</p></div><p class="ayuda">Toca un apunte para borrarlo.</p>`, ult='';
   for(const r of ver){
     const k=dkey(r.date);
     if(k!==ult){const n=difDias(r.date,hoy);html+=`<p class="dia">${n===0?'Hoy':n===1?'Ayer':`${DIAS[r.date.getDay()]} ${fecha(r.date)}`}</p>`;ult=k}
-    html+=`<div class="linea"><time>${r.conHora?r.date.getHours()+':'+pad(r.date.getMinutes()):'—'}</time><div><b>${esc(emojiDe(r.place))} ${esc(nombreDe(r.place))}${r.pend?'<span class="pend">sin subir</span>':''}</b><small>${r.piss==='YES'?'con pis':r.piss==='NO'?'sin pis':''}${r.perf==='YES'?' · perfect':''}</small></div><div class="marcas"><span class="${r.piss==='YES'?'':'no'}" title="Pis">💧</span><span class="${r.perf==='YES'?'':'no'}" title="Perfect">✨</span></div></div>`;
+    html+=`<div class="linea" data-borrar="${esc(r.id)}" role="button" tabindex="0"><time>${r.conHora?r.date.getHours()+':'+pad(r.date.getMinutes()):'—'}</time><div><b>${esc(emojiDe(r.place))} ${esc(nombreDe(r.place))}</b><small>${r.piss==='YES'?'con pis':r.piss==='NO'?'sin pis':''}${r.perf==='YES'?' · perfect':''}</small></div><div class="marcas"><span class="${r.piss==='YES'?'':'no'}" title="Pis">💧</span><span class="${r.perf==='YES'?'':'no'}" title="Perfect">✨</span></div></div>`;
   }
   if(R.length>ver.length)html+=`<button class="enlace mas" data-todo>Ver los ${num(R.length)}</button>`;
   $('#diario').innerHTML=html;
 }
-$('#diario').addEventListener('click',e=>{if(e.target.closest('[data-todo]')){verTodo=true;pintarDiario()}});
+$('#diario').addEventListener('click',e=>{
+  if(e.target.closest('[data-todo]')){verTodo=true;pintarDiario();return}
+  const l=e.target.closest('[data-borrar]');if(!l)return;
+  const r=registros().find(x=>x.id===l.dataset.borrar);if(!r)return;
+  if(confirm(`¿Borrar el apunte del ${fecha(r.date)} a las ${r.date.getHours()}:${pad(r.date.getMinutes())} en ${nombreDe(r.place)}?`))borrar(r.id);
+});
 
 /* ---------- Medallas ---------- */
 function medallas(){
@@ -550,59 +525,74 @@ function pintar(){pintarTrono();if(vista==='cuenta')pintarCuenta();if(vista==='d
 $('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)ir(b.dataset.ir)});
 $('#apuntar').addEventListener('click',()=>abrirFicha());
 $('#rapido').addEventListener('click',e=>{const b=e.target.closest('[data-rapido]');if(b)apuntarRapido(+b.dataset.rapido)});
-$('#estado').addEventListener('click',e=>{if(e.target.closest('[data-reintentar]')){error='';if(pend.length)subir();else leerHoja()}if(e.target.closest('[data-ajustes]'))abrirAjustes()});
+$('#estado').addEventListener('click',e=>{if(e.target.closest('[data-instalar]'))abrirAjustes()});
 $('#engranaje').addEventListener('click',abrirAjustes);
 $('#ficha').addEventListener('click',e=>{if(e.target===$('#ficha'))$('#ficha').close()});
 setInterval(pintarTrono,60000);
 pintar();
 
-/* ---------- Leer la hoja ---------- */
-let leyendo=false;
-async function leerHoja(){
-  if(!hayConf()||leyendo||subiendo){pintarEstado();return}
-  leyendo=true;
-  try{const r=await api('read');if(Array.isArray(r.values)){filas=r.values;leidoEn=Date.now();escribir(K_CACHE,{v:filas,t:leidoEn})}conectado=true;error=''}
-  catch(e){error=fallo(e,'No he podido leer la hoja');console.error(e)}
-  leyendo=false;pintar();
-  if(pend.length&&!error)subir();
-}
-setInterval(leerHoja,120000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)leerHoja()});
-addEventListener('online',()=>{error='';leerHoja()});addEventListener('offline',pintarEstado);
-
-/* ---------- Ajustes ---------- */
+/* ---------- Ajustes: tus datos ---------- */
 function abrirAjustes(){
-  const d=$('#ajustes');
-  d.innerHTML=`<div class="asa"><h2>Tu hoja</h2><button class="cerrar" data-cerrar aria-label="Cerrar">✕</button></div>
+  const d=$('#ajustes'), n=filas.length;
+  d.innerHTML=`<div class="asa"><h2>Tus datos</h2><button class="cerrar" data-cerrar aria-label="Cerrar">✕</button></div>
   <div class="cuerpo">
-   <p style="color:var(--soft);font-size:15px">Esta web guarda en tu Google Sheets a través de un Apps Script tuyo. Pega aquí la URL de la aplicación web y la clave que pusiste en el script. Se guardan solo en este móvil.</p>
-   <p class="campo">URL de la aplicación web</p>
-   <input id="c-url" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(conf.url||'')}">
-   <p class="campo">Clave</p>
-   <input id="c-key" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="La misma que en el script" value="${esc(conf.key||'')}">
+   ${IOS&&!APP?`<div class="instala"><b>Ponla en tu pantalla de inicio</b>En Safari toca <b>Compartir</b> <span aria-hidden="true">⬆️</span> y luego <b>«Añadir a pantalla de inicio»</b>. Así se abre como una app y Safari no borra tus apuntes si pasas días sin abrirla. Ojo: la app de la pantalla de inicio guarda sus apuntes aparte de Safari. Si ya apuntaste aquí, guarda una copia y cárgala en la app.</div>`:''}
+   <p style="color:var(--soft);font-size:15px">Tus apuntes se guardan solo en este móvil, en este navegador. Nadie más los ve. Haz una copia de vez en cuando por si cambias de móvil o borras Safari.</p>
+   <p class="campo">${num(n)} apunte${n===1?'':'s'}</p>
+   <div class="pie" style="margin-top:8px"><button class="boton" data-exportar ${n?'':'disabled'}>Guardar copia (.csv)</button></div>
+   <div class="pie" style="margin-top:12px"><button class="boton flojo" data-importar>Cargar copia o Excel (.csv)</button></div>
+   <input id="archivo" type="file" accept=".csv,text/csv,text/plain" hidden>
+   <p class="ayuda" style="padding:10px 2px 0">El CSV usa las columnas ID, DATE, TIME, PLACE, COORDINATES, PISS, PERFECT. Al cargarlo se añaden los apuntes que no tengas ya.</p>
    <p id="c-msg" style="margin-top:12px;font-weight:600;min-height:1.4em"></p>
-   <div class="pie"><button class="boton" data-probar>Conectar</button></div>
-   ${hayConf()?'<div class="pie"><button class="boton flojo" data-olvidar>Desconectar este móvil</button></div>':''}
+   ${n?'<button class="enlace" data-vaciar style="color:#C8102E">Borrar todos mis apuntes</button>':''}
   </div>`;
   d.showModal();
 }
-$('#ajustes').addEventListener('click',async e=>{
+function aCSV(){
+  const q=s=>/[",\n;]/.test(s)?`"${String(s).replace(/"/g,'""')}"`:String(s);
+  return '\uFEFFID,DATE,TIME,PLACE,COORDINATES,PISS,PERFECT\n'+registros().map(r=>{const f=filas.find(x=>String(x[0])===r.id)||[];return [0,1,2,3,4,5,6].map(i=>q(f[i]??'')).join(',')}).join('\n')+'\n';
+}
+function leerCSV(txt){
+  const out=[];let row=[],c='',q=false;txt=txt.replace(/^\uFEFF/,'');
+  const sep=(txt.split('\n')[0].match(/;/g)||[]).length>(txt.split('\n')[0].match(/,/g)||[]).length?';':',';
+  for(let i=0;i<txt.length;i++){const ch=txt[i];
+    if(q){if(ch==='"'){if(txt[i+1]==='"'){c+='"';i++}else q=false}else c+=ch}
+    else if(ch==='"')q=true;else if(ch===sep){row.push(c);c=''}else if(ch==='\n'){row.push(c.replace(/\r$/,''));out.push(row);row=[];c=''}else c+=ch}
+  if(c||row.length){row.push(c.replace(/\r$/,''));out.push(row)}
+  return out;
+}
+async function exportar(){
+  const nombre=`el-trono-${new Date().toISOString().slice(0,10)}.csv`, blob=new Blob([aCSV()],{type:'text/csv'});
+  try{const f=new File([blob],nombre,{type:'text/csv'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'El Trono'});return}}catch(e){if(e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nombre;document.body.appendChild(a);a.click();a.remove();
+}
+$('#ajustes').addEventListener('click',e=>{
   const d=$('#ajustes');if(e.target===d){d.close();return}
   const b=e.target.closest('button');if(!b)return;
   if('cerrar' in b.dataset)d.close();
-  if('olvidar' in b.dataset){conf={};escribir(K_CONF,conf);conectado=false;d.close();pintar()}
-  if('probar' in b.dataset){
-    const url=$('#c-url').value.trim(), key=$('#c-key').value.trim(), m=$('#c-msg');
-    if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)){m.textContent='La URL debe ser la de «Implementar», acabada en /exec.';return}
-    if(!key){m.textContent='Falta la clave.';return}
-    const prev=conf;conf={url,key};m.textContent='Probando…';b.disabled=true;
-    try{const r=await api('read');filas=r.values;leidoEn=Date.now();escribir(K_CACHE,{v:filas,t:leidoEn});escribir(K_CONF,conf);conectado=true;error='';
-      d.close();pintar();avisar(`Conectado. ${num(registros().length)} apuntes leídos.`);if(pend.length)subir()}
-    catch(err){conf=prev;b.disabled=false;m.textContent=/clave/.test(err.message)?'La clave no coincide con la del script.':'No he podido conectar. Revisa la URL y que el acceso sea «Cualquier usuario».'}
-  }
+  if('exportar' in b.dataset)exportar();
+  if('importar' in b.dataset)$('#archivo').click();
+  if('vaciar' in b.dataset&&confirm('¿Seguro? Se borran todos tus apuntes de este móvil. Haz una copia antes.')){filas=[];salvar();d.close();pintar();avisar('Todo borrado. Borrón y cuenta nueva.')}
 });
-leerHoja();
-if(!hayConf()&&!filas)setTimeout(abrirAjustes,400);
+$('#ajustes').addEventListener('change',async e=>{
+  if(e.target.id!=='archivo'||!e.target.files[0])return;
+  const m=$('#c-msg');
+  try{
+    const filasCSV=leerCSV(await e.target.files[0].text());
+    const ya=new Set(filas.map(f=>[f[1],f[2],f[3]].map(x=>String(x).trim()).join('|')));
+    let n=0;
+    for(const r of filasCSV){
+      const v=[0,1,2,3,4,5,6].map(i=>String(r[i]??'').trim());
+      if(!/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(v[1]))continue;
+      v[5]=v[5].toUpperCase();v[6]=v[6].toUpperCase();
+      const k=[v[1],v[2],v[3]].join('|');if(ya.has(k))continue;ya.add(k);
+      v[0]=String(siguienteId(filas)).padStart(3,'0');filas.push(v);n++;
+    }
+    salvar();pintar();const cc=$('#ajustes .campo');if(cc)cc.textContent=`${num(filas.length)} apunte${filas.length===1?'':'s'}`;const ex=$('[data-exportar]');if(ex)ex.disabled=!filas.length;m.textContent=n?`Cargados ${num(n)} apuntes.`:'No había apuntes nuevos en ese archivo.';
+  }catch(err){m.textContent='No he podido leer ese archivo.'}
+  e.target.value='';
+});
+
 </script>
 </body>
 </html>

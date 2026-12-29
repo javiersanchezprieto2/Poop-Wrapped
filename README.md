@@ -1,14 +1,17 @@
 # Poop-Wrapped
 
-El Trono: web móvil para apuntar cada visita al baño en una hoja de Google Sheets.
+**El Trono**: web móvil para apuntar cada visita al baño. Cuándo, en qué váter, si hubo pis y si fue un perfect. Con contador del año, estadísticas, calendario, diario y medallas.
 
-## Puesta en marcha
+👉 **https://javiersanchezprieto2.github.io/Poop-Wrapped/**
 
-1. Abre tu hoja de Google Sheets → **Extensiones → Apps Script**.
-2. Borra lo que haya, pega el contenido de [`apps-script.gs`](apps-script.gs) y cambia `CLAVE` por una palabra secreta.
-3. **Implementar → Nueva implementación → Aplicación web**. Ejecutar como: *Yo*. Acceso: *Cualquier usuario*. Autoriza los permisos.
-4. Copia la URL que acaba en `/exec`.
-5. Abre la web en Safari, toca ⚙️, pega la URL y la clave, y pulsa **Conectar**.
-6. En Safari: **Compartir → Añadir a pantalla de inicio**.
+## Cómo usarla
 
-La URL y la clave se guardan solo en tu móvil. El código no contiene datos de la hoja.
+1. Abre el enlace en Safari en el iPhone.
+2. Toca **Compartir → Añadir a pantalla de inicio** y ábrela siempre desde el icono.
+3. Pulsa **💩 Apúntala** cada vez.
+
+Cada persona tiene sus propios apuntes: se guardan solo en su móvil, nadie más los ve y no hace falta cuenta.
+
+## Copias de seguridad
+
+En ⚙️ puedes **guardar una copia (.csv)** y **cargar una copia**. Sirve para cambiar de móvil o para traer un registro de Excel o Google Sheets con las columnas `ID, DATE, TIME, PLACE, COORDINATES, PISS, PERFECT` (fecha `d/mm/aaaa`, hora `h:mm:ss`, `YES`/`NO`).
